@@ -323,6 +323,12 @@ see whether **ASE** is right for you:
   &rarr; [`/ase-repo-review`](plugin/skills/ase-repo-review/help.md)
   `-e`
 
+- **Change Curation**:
+  You have a pile of uncommitted changes and want them walked through
+  theme by theme, each group staged, explained with line-cited evidence,
+  and committed only on your explicit accept?
+  &rarr; [`/ase-code-review`](plugin/skills/ase-code-review/help.md)
+
 - **Change Set Dissection**:
   You have one large, mixed change set, but want it split into cohesive
   parts, either each landing in its own Git WorkTree so it can be reviewed
