@@ -35,7 +35,8 @@ import { SIZE_MAX }              from "./ase-pty-process.js"
 import type { PtySpec }          from "./ase-pty-process.js"
 import { PTY_KEY_RE }            from "./ase-pty-server.js"
 import type { PtyBinding }       from "./ase-pty-server.js"
-import { chatKey, chatTaskStart, chatBoardChatStart, validateSessionName } from "./ase-chat-core.js"
+import { chatKey, chatTaskStart, chatBoardChatStart, validateSessionName, chatRemote, chatRemoteStart } from "./ase-chat-core.js"
+import type { ChatRemote }       from "./ase-chat-core.js"
 import { editProbe, editRefused, requestsOf, RequestError } from "./ase-task-request.js"
 import pkg                       from "../package.json" with { type: "json" }
 
@@ -1148,6 +1149,26 @@ const registerChatRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth, pty:
         const route = pty.path(key)
         const bases = colorBases(log)
         const state = { url: `${route}?cap=${auth.capability(route)}`, neutral: bases.dim, accent: bases.accent }
+
+        /*  a remote task chat starts in its container, the client still attaches here (see "ase-pty-server")  */
+        if (session.startsWith("task:")) {
+            let remote: ChatRemote | null
+            try {
+                remote = chatRemote(log)
+            }
+            catch (err: unknown) {
+                return h.response({ error: err instanceof Error ? err.message : String(err) }).code(400)
+            }
+            if (remote !== null) {
+                try {
+                    await chatRemoteStart(remote, session.slice("task:".length), tool, cols, rows)
+                }
+                catch (err: unknown) {
+                    return h.response({ error: err instanceof Error ? err.message : String(err) }).code(502)
+                }
+                return h.response(state)
+            }
+        }
         if (pty.running(key))
             return h.response(state)
         if (pty.full())

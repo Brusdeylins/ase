@@ -11,6 +11,7 @@ import crypto                from "node:crypto"
 import readline              from "node:readline"
 
 import { execa }             from "execa"
+import { ofetch }            from "ofetch"
 import which                 from "which"
 import lockfile              from "proper-lockfile"
 import writeFileAtomic       from "write-file-atomic"
@@ -28,6 +29,8 @@ import { ptyTermEnv }        from "./ase-pty-process.js"
 import type { PtySpec }      from "./ase-pty-process.js"
 import type { PtyClient }    from "./ase-pty-client.js"
 import type { ChatButton }   from "./ase-chat-buttons.js"
+import type { PtyStart }     from "./ase-pty-server.js"
+import { parseRelayURL, redactURL } from "./ase-agent-relay-client.js"
 
 /*  the options of a chat: the agent tool, the name of the session ("" for a new, unnamed one),
     the forced start of a new session under the name, the task id ("" for none), the additional
@@ -313,6 +316,60 @@ export const chatBusyScan = (state: ChatBusy, data: Buffer): void => {
 export const chatKey = (tool: Tool, session: string): string =>
     `chat:${tool}:${session}`
 
+/*  the tool and task id of the key of a task chat (see "chatKey"), else null  */
+export const chatTaskOf = (key: string): { tool: Tool, id: string } | null => {
+    const m = /^chat:([^:]+):task:([A-Za-z0-9#][A-Za-z0-9#_-]*)$/.exec(key)
+    return m !== null && m[1] in toolSpecs ? { tool: m[1] as Tool, id: m[2] } : null
+}
+
+/*  the time the ASE container of the remote task chats may take to start a chat  */
+const REMOTE_START_MS = 60 * 1000
+
+/*  the ASE container of the remote task chats ("project.chat.url" as "ase[s]://<host>:<port>"),
+    reached with the bearer token "project.chat.token", where all task chats of the project then
+    run (never locally), else null: the base URLs of its chats of the project, and the token  */
+export type ChatRemote = { http: string, ws: string, token: string }
+export const chatRemote = (log: Log): ChatRemote | null => {
+    const cfg = new Config("config", configSchema, log)
+    cfg.read()
+    const scoped = (key: string): string | undefined => {
+        const entry = cfg.getScoped(key)
+        return entry === undefined ? undefined : String(YAML.isScalar(entry.value) ? entry.value.value : entry.value)
+    }
+    const url = scoped("project.chat.url")
+    if (url === undefined)
+        return null
+    const spec    = parseRelayURL(url)
+    const token   = spec.embedded ?? scoped("project.chat.token") ?? ""
+    const project = scoped("project.id") ?? ""
+    if (token === "")
+        throw new Error(`chat: no token for the remote chats of "${redactURL(url)}" (set "project.chat.token" on scope "user")`)
+    if (project === "")
+        throw new Error("chat: no \"project.id\" for the remote chats")
+    if (spec.insecure)
+        throw new Error("chat: \"?insecure\" is unsupported for the remote chats")
+    const base = `${spec.url.host}/projects/${encodeURIComponent(project)}/chat`
+    return { http: `${spec.secure ? "https" : "http"}://${base}`, ws: `${spec.secure ? "wss" : "ws"}://${base}`, token }
+}
+
+/*  start the task chat about the task <id> in the remote ASE container (unless it runs already),
+    at the terminal size <cols> and <rows>  */
+export const chatRemoteStart = async (remote: ChatRemote, id: string, tool: Tool, cols: number, rows: number): Promise<void> => {
+    const res = await ofetch.raw<{ detail?: string, error?: string }>(`${remote.http}/${encodeURIComponent(id)}`, {
+        method:  "POST",
+        headers: { Authorization: `Bearer ${remote.token}` },
+        body:    { tool, cols, rows },
+        timeout: REMOTE_START_MS,
+        ignoreResponseError: true
+    }).catch(() => null)
+    if (res === null)
+        throw new Error("chat: remote chat service not reachable")
+    if (!res.ok) {
+        const why = res._data?.detail ?? res._data?.error ?? ""
+        throw new Error(`chat: remote chat service failed (HTTP status ${res.status}${why !== "" ? `: ${why}` : ""})`)
+    }
+}
+
 /*  the start of a detachable chat (see <opts>) by the ASE service itself (for the web board, see
     "ase-task-board-web-server"), in a terminal with all colors (as all clients, terminals and
     browsers, are emulating xterm), in the fixed light color theme of Claude, as the web board shows
@@ -360,6 +417,15 @@ export const chatBoardChatStart = async (log: Log, name: string, cols: number, r
 export const runChat = async (log: Log, opts: ChatOptions): Promise<number | null> => {
     if (!process.stdin.isTTY || !process.stdout.isTTY)
         throw new Error("chat: requires a terminal on standard input and output")
+
+    /*  a task chat of a remote container never runs locally, but always detachable through the
+        ASE service, which starts it there and relays its terminal (see "ase-pty-server")  */
+    const remote = opts.task !== "" && opts.session === `task:${opts.task}` ? chatRemote(log) : null
+    if (remote !== null) {
+        if (opts.fresh || opts.args.length > 0 || opts.idle !== undefined)
+            throw new Error("chat: a remote chat accepts neither a new session, an idle time, nor additional arguments of the agent tool")
+        opts = { ...opts, detachable: true }
+    }
     if (!opts.detachable) {
         /*  refuse to resume the named session while a detachable chat runs in it, asking an
             already running ASE service only (as an unusable one hosts no detachable chat)  */
@@ -399,17 +465,26 @@ const chatOpen = async (log: Log, opts: ChatOptions, size: { cols: number, rows:
         throw new Error("chat: a detachable chat requires the authentication of the ASE service " +
             "(\"project.service.auth\" other than \"none\")")
     const key     = chatKey(opts.tool, opts.session)
+    const remote  = opts.task !== "" && opts.session === `task:${opts.task}` ? chatRemote(log) : null
     const client  = await PtyClient.connect(log, "chat")
     let   running = await client.running(key)
     if (!running) {
-        const { cli, args, cwd, env } = await chatPrepare(opts)
-        let idle = opts.idle
-        if (idle === undefined) {
-            const cfg = new Config("config", configSchema, log)
-            cfg.read()
-            idle = parseIdle(String(cfg.get("agent.chat.idle")))
+        let spec: PtyStart
+
+        /*  the container decides about the program of a remote chat, so only the terminal size counts  */
+        if (remote !== null)
+            spec = { file: opts.tool, args: [], cwd: Task.projectRoot(), env: {}, ...size, idle: 0 }
+        else {
+            const { cli, args, cwd, env } = await chatPrepare(opts)
+            let idle = opts.idle
+            if (idle === undefined) {
+                const cfg = new Config("config", configSchema, log)
+                cfg.read()
+                idle = parseIdle(String(cfg.get("agent.chat.idle")))
+            }
+            spec = { file: cli, args, cwd, env, ...size, idle }
         }
-        running = !await client.start(key, { file: cli, args, cwd, env, ...size, idle })
+        running = !await client.start(key, spec)
     }
     return { client, key, running }
 }
@@ -417,6 +492,8 @@ const chatOpen = async (log: Log, opts: ChatOptions, size: { cols: number, rows:
 /*  end the detachable chat in the named session (see "runChat"), resolving whether it ran,
     while the named session itself stays resumable  */
 export const killChat = async (log: Log, tool: Tool, session: string): Promise<boolean> => {
+    if (session.startsWith("task:") && chatRemote(log) !== null)
+        throw new Error("chat: a remote chat cannot be ended (it ends in its container, after its idle time)")
     const { PtyClient } = await import("./ase-pty-client.js")
     const client = await PtyClient.connectExisting(log, "chat")
     if (client === null)
