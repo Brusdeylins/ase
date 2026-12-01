@@ -33,7 +33,8 @@ import { parseTool }             from "./ase-setup-common.js"
 import type { Tool }             from "./ase-setup-common.js"
 import { SIZE_MAX }              from "./ase-pty-process.js"
 import type { PtyBinding }       from "./ase-pty-server.js"
-import { chatKey, chatTaskStart } from "./ase-chat-core.js"
+import { chatKey, chatTaskStart, chatRemote, chatRemoteStart } from "./ase-chat-core.js"
+import type { ChatRemote }      from "./ase-chat-core.js"
 import { editProbe, editRefused, requestsOf, RequestError } from "./ase-task-request.js"
 import pkg                       from "../package.json" with { type: "json" }
 
@@ -1113,6 +1114,24 @@ const registerChatRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth, pty:
             const key   = chatKey(tool, `task:${id}`)
             const route = pty.path(key)
             const state = { url: `${route}?cap=${auth.capability(route)}` }
+
+            /*  a remote chat starts in its container, the client still attaches here (see "ase-pty-server")  */
+            let remote: ChatRemote | null
+            try {
+                remote = chatRemote(log)
+            }
+            catch (err: unknown) {
+                return h.response({ error: err instanceof Error ? err.message : String(err) }).code(400)
+            }
+            if (remote !== null) {
+                try {
+                    await chatRemoteStart(remote, id, tool, cols, rows)
+                }
+                catch (err: unknown) {
+                    return h.response({ error: err instanceof Error ? err.message : String(err) }).code(502)
+                }
+                return h.response(state)
+            }
             if (pty.running(key))
                 return h.response(state)
             if (pty.full())

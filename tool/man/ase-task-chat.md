@@ -37,6 +37,13 @@ optional dependency `node-pty` and the authentication of the *ASE*
 service), and the web board shows the detachable one on the key `x`
 (see **ase-task-board**(1)).
 
+With `project.chat.url` configured (see **ase-config**(1)), the task
+chats of the project run in that *ASE* container instead, never locally
+(so `--new`, `--idle`, `--kill`, and additional arguments are refused,
+and the chat is always detachable): the *ASE* service starts them there
+and relays the terminal, so they are shared with every other client of
+the container. The *ASE* service still has to authenticate its clients.
+
 ## OPTIONS
 
 - \[`-h`|`--help`\]:
