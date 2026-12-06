@@ -16,7 +16,7 @@ import type { TaskLifecycle }               from "./ase-task-format.js"
 import type { PaletteColors }               from "./ase-task-board-tui-style.js"
 import { appendLines }                      from "./ase-agent-relay-core.js"
 import type { AgentPresence, AgentLine }    from "./ase-agent-relay-core.js"
-import type { FleetView }                   from "./ase-agent-fleet-core.js"
+import type { FleetView, FleetSource }      from "./ase-agent-fleet-core.js"
 
 /*  the timeout of a request (generous, as e.g. the statistics load all plans of a remote
     task store), the one of a fleet start (longer than the socket timeout of the service of 6.5 minutes),
@@ -277,6 +277,13 @@ export class BoardClient {
         commenting out resp. uncommenting its section), which the service refuses unless it authenticates  */
     async fleetAgent (name: string, active: boolean): Promise<void> {
         await this.data("POST", `/api/fleet/agent/${encodeURIComponent(name)}`, { active })
+    }
+
+    /*  the sources of the definition of the agent <name> of the fleet configuration (its section, its
+        agent kind, and the skill of its prompt, each only if available), refusing an unknown agent  */
+    async fleetDefinition (name: string): Promise<FleetSource[]> {
+        const data = await this.data<{ sources: FleetSource[] }>("GET", `/api/fleet/agent/${encodeURIComponent(name)}/definition`)
+        return data.sources ?? []
     }
 
     /*  start resp. restart the fleet with its configuration file, where a start is awaited until

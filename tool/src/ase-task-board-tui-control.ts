@@ -1008,7 +1008,7 @@ const handleTaskKey = (ctx: BoardCtx, input: string, key: Key, target: string): 
 /*  handle a key press within the agents view, the statistics view, the agent graph, or the chats view  */
 const handleViewKey = (ctx: BoardCtx, input: string, key: Key): void => {
     const {
-        view, toggleFlag, selectAgent, scrollLog, logH, entry, setAgentActive, confirmFleetStart, stepRange, flowSel, setFlowSel, flowPlaces, scrollFlow, viewH,
+        view, toggleFlag, selectAgent, scrollLog, logH, def, entry, setAgentActive, confirmFleetStart, stepRange, flowSel, setFlowSel, flowPlaces, scrollFlow, viewH,
         selectBoardChat, toggleBoardChat, focusBoardChat, startNewChat
     } = ctx
     if (view === "chats") {
@@ -1027,8 +1027,9 @@ const handleViewKey = (ctx: BoardCtx, input: string, key: Key): void => {
     }
     else if (view === "agents") {
         /*  the arrows select an agent of the master list, "a" activates resp. deactivates its agent
-            (if configured), "F" starts resp. restarts the fleet, while Shift with the arrows,
-            PgUp/PgDn, and Home/End scroll the log of the detail view  */
+            (if configured), "F" starts resp. restarts the fleet, "d" toggles the detail view between
+            the log and the definition of the agent, whose sources Tab steps through, while Shift with
+            the arrows, PgUp/PgDn, and Home/End scroll the log resp. definition  */
         if ((key.upArrow || key.downArrow) && key.shift)
             scrollLog(key.upArrow ? -1 : 1)
         else if (key.upArrow || key.downArrow)
@@ -1037,8 +1038,12 @@ const handleViewKey = (ctx: BoardCtx, input: string, key: Key): void => {
             setAgentActive(entry.name, entry.section !== "active")
         else if (input === "F" || (input === "f" && key.shift))
             confirmFleetStart()
+        else if (input === "d" && !key.shift)
+            def.toggle()
+        else if (key.tab && !key.shift && def.shown)
+            def.step()
         else if (key.pageUp || key.pageDown)
-            scrollLog((key.pageUp ? -1 : 1) * Math.max(1, logH - 1))
+            scrollLog((key.pageUp ? -1 : 1) * Math.max(1, (def.shown ? def.height : logH) - 1))
         else if (key.home || key.end)
             scrollLog(key.home ? "top" : "bottom")
         else if (input === "?")

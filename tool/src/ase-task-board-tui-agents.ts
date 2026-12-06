@@ -8,10 +8,10 @@ import React                                  from "react"
 import { Box, Text }                          from "ink"
 
 import { clampLines, agentLabel, agentUser, agentUptime, agentUsage, agentDuration } from "./ase-task-board-core.js"
-import type { AgentsState }                   from "./ase-task-board-core.js"
+import type { AgentsState, SurfaceView }      from "./ase-task-board-core.js"
 import type { BoardClient }                   from "./ase-task-board-client.js"
 import type { AgentPresence }                 from "./ase-agent-relay-core.js"
-import type { FleetView, FleetAgent }         from "./ase-agent-fleet-core.js"
+import type { FleetView, FleetAgent, FleetSource } from "./ase-agent-fleet-core.js"
 import { h, clean, keysHint }                 from "./ase-task-board-tui-view.js"
 import { agentLogLines, agentLogKey }         from "./ase-task-board-tui-popup.js"
 import type { BoardCtx }                      from "./ase-task-board-tui-state.js"
@@ -93,13 +93,71 @@ export const agentOpLines = (card: AgentCard | undefined, columns: number): Agen
 export const agentOpHeight = (op: AgentOp): number =>
     2 + 1 + op.desc.length
 
+/*  the state of the definition of the selected agent card (by its <name>), which the detail view
+    shows instead of the agent log: whether it is shown, its sources (as fetched from the service
+    for the agent, or the error of fetching them) with the selected one and its text lines, scrolled
+    within a <height>, where the sources are fetched while the definition is shown, and again whenever
+    the fleet changes (as its files may have changed)  */
+const useAgentDefinition = (client: BoardClient, view: SurfaceView, fleet: FleetView | null, name: string | undefined, height: number) => {
+    const [ shown,   setShown   ] = React.useState(false)
+    const [ fetched, setFetched ] = React.useState<{ name: string, sources: FleetSource[], error: string | null } | null>(null)
+    const [ index,   setIndex   ] = React.useState(0)
+    const [ scroll,  setScroll  ] = React.useState(0)
+    const seq = React.useRef(0)
+    React.useEffect(() => {
+        if (!shown || view !== "agents" || name === undefined)
+            return
+        const n = ++seq.current
+        client.fleetDefinition(name).then((sources) => {
+            if (n === seq.current)
+                setFetched({ name, sources, error: null })
+        }).catch((err: unknown) => {
+            if (n === seq.current)
+                setFetched({ name, sources: [], error: err instanceof Error ? err.message : String(err) })
+        })
+    }, [ client, shown, view, name, fleet ])
+    const sources = fetched !== null && fetched.name === name ? fetched : null
+    const list    = sources?.sources ?? []
+    const at      = Math.min(index, list.length - 1)
+    const lines   = React.useMemo(() => (list.at(at)?.text ?? "").split(/\r?\n/).map((line) => clean(line.replace(/\t/g, "    "))), [ sources, at ])
+    const max     = Math.max(0, lines.length - height)
+    const first   = Math.min(scroll, max)
+
+    /*  toggle the definition, step to the next source (around), scroll, and select the first source again  */
+    const toggle = (): void => {
+        setShown(!shown)
+    }
+    const step = (): void => {
+        if (list.length > 0) {
+            setIndex((at + 1) % list.length)
+            setScroll(0)
+        }
+    }
+    const scrollBy = (delta: number | "top" | "bottom"): void => {
+        setScroll(delta === "top" ? 0 : delta === "bottom" ? max : Math.max(0, Math.min(max, first + delta)))
+    }
+    const reset = (): void => {
+        setIndex(0)
+        setScroll(0)
+    }
+    return { shown, sources, at, lines, first, max, height, toggle, step, scrollBy, reset }
+}
+
 /*  the state of the agents view: the agent cards of the master list, the selected one (followed by its id,
     else, until explicitly selected again, the one at the index of the previously selected one) with
     its running agent (if any), the lines of its operation pane, and the lines of the recent processing log of its agent in the detail view (within its frame), scrolled
     to the bottom unless explicitly scrolled up, where the scroll position is anchored to the
     processing log line at its top (as the oldest lines are dropped once the recent lines are
     complete), falling back to the top once this line was dropped, too  */
-export const useAgentsView = (agents: AgentsState | null, fleet: FleetView | null, columns: number, boardH: number) => {
+export const useAgentsView = (ctx: {
+    client:  BoardClient
+    view:    SurfaceView
+    agents:  AgentsState | null
+    fleet:   FleetView | null
+    columns: number
+    boardH:  number
+}) => {
+    const { client, view, agents, fleet, columns, boardH } = ctx
     const [ agentSel,  setAgentSel  ] = React.useState("")
     const [ logScroll, setLogScroll ] = React.useState<{ key: string, offset: number } | null>(null)
     const cards     = React.useMemo(() => agentCards(agents?.agents ?? [], fleet), [ agents, fleet ])
@@ -112,6 +170,7 @@ export const useAgentsView = (agents: AgentsState | null, fleet: FleetView | nul
     const logLines  = React.useMemo(() => agent !== undefined ? agentLogLines(agent, agentLogWidth(columns)) : [], [ agent, columns ])
     const logH      = Math.max(1, boardH - agentOpHeight(agentOp) - AGENT_INFO_H - 2)
     const logMax    = Math.max(0, logLines.length - logH)
+    const def       = useAgentDefinition(client, view, fleet, card?.name, Math.max(1, logH - 2))
     let   logFirst  = logMax
     if (logScroll !== null && agentHit >= 0 && agent !== undefined) {
         const entry = agent.recent.findIndex((line) => agentLogKey(line) === logScroll.key)
@@ -130,18 +189,24 @@ export const useAgentsView = (agents: AgentsState | null, fleet: FleetView | nul
         }
     }, [ agentHit, agentIdx, cards ])
 
-    /*  select another agent (relative to the selected one), following its log at the bottom  */
+    /*  select another agent (relative to the selected one), following its log at the bottom
+        and showing the first source of its definition  */
     const selectAgent = (delta: number): void => {
         if (cards.length === 0)
             return
         setAgentSel(cards[Math.max(0, Math.min(cards.length - 1, agentIdx + delta))].id)
         setLogScroll(null)
+        def.reset()
     }
 
-    /*  scroll the log of the detail view (by lines, or to its top or bottom),
+    /*  scroll the detail view (by lines, or to its top or bottom): its definition, resp. its log,
         anchored to the processing log line of its top row, and following it
         again at the bottom once scrolled down to it  */
     const scrollLog = (delta: number | "top" | "bottom"): void => {
+        if (def.shown) {
+            def.scrollBy(delta)
+            return
+        }
         const next = delta === "top" ? 0 : delta === "bottom" ? logMax : Math.max(0, Math.min(logMax, logFirst + delta))
         const line = logLines[next]
         if (next >= logMax || line === undefined || agent === undefined) {
@@ -156,8 +221,9 @@ export const useAgentsView = (agents: AgentsState | null, fleet: FleetView | nul
     const focusAgent = (id: string): void => {
         setAgentSel(id)
         setLogScroll(null)
+        def.reset()
     }
-    return { cards, agentIdx, card, agent, agentOp, logLines, logH, logFirst, logMax, selectAgent, scrollLog, focusAgent }
+    return { cards, agentIdx, card, agent, agentOp, logLines, logH, logFirst, logMax, def, selectAgent, scrollLog, focusAgent }
 }
 
 /*  the confirmation of a start of the fleet, resp. of a restart of the running fleet (naming its
@@ -240,7 +306,7 @@ const renderFleet = (fleet: FleetView, dim: boolean, width: number, spare: numbe
     the selected agent, scrolled to the bottom unless scrolled up, and with the scroll position
     overlaid onto its frame  */
 export const renderAgents = (ctx: BoardCtx) => {
-    const { agents, fleet, entry, cards: list, agentIdx, card: selected, agent, agentOp, logLines, logH, logFirst, logMax, boardH, dim, mouse, pulse, now, beatOf, agentRef } = ctx
+    const { agents, fleet, entry, cards: list, agentIdx, card: selected, agent, agentOp, logLines, logH, logFirst, logMax, def, boardH, dim, mouse, pulse, now, beatOf, agentRef } = ctx
 
     /*  the status of the fleet (once its configuration exists)  */
     const status = fleet?.exists === true ? renderFleet(fleet, dim, AGENT_W - 4, boardH - 2 - AGENT_H - 1) : null
@@ -254,8 +320,9 @@ export const renderAgents = (ctx: BoardCtx) => {
     const below = Math.max(0, list.length - first - fit)
     const empty = agents !== null && !agents.connected ? "agent relay unreachable — reconnecting …" : "no agents running"
     const none  = selected !== undefined ? "not running" : empty
-    const title = (text: string, accent = false) => h(Box, { key: "title", position: "absolute", top: 0, left: 0, width: "100%", justifyContent: "center" },
-        h(Text, { ...cx(accent ? "accent" : "dim", dim && "dimmed"), wrap: "truncate" }, "[ ", h(Text, cx("bold"), text), " ]"))
+    const frameTitle = (accent: boolean, ...parts: React.ReactNode[]) => h(Box, { key: "title", position: "absolute", top: 0, left: 0, width: "100%", justifyContent: "center" },
+        h(Text, { ...cx(accent ? "accent" : "dim", dim && "dimmed"), wrap: "truncate" }, "[ ", ...parts, " ]"))
+    const title      = (text: string, accent = false) => frameTitle(accent, h(Text, cx("bold"), text))
 
     /*  the master list, where the top border of a card carries on its right side (like the
         task cards of the active lanes) the pulse of a busy agent, resp. the circle of a waiting
@@ -316,8 +383,11 @@ export const renderAgents = (ctx: BoardCtx) => {
 
     /*  the detail view, with a vertical scroll bar directly at its right border (like the read dialog)  */
     const lines  = logLines.slice(logFirst, logFirst + logH)
-    const thumbH = Math.max(1, Math.round(logH * Math.min(1, logH / Math.max(1, logLines.length))))
-    const thumbY = logMax === 0 ? 0 : Math.round((logH - thumbH) * logFirst / logMax)
+    const bar    = (total: number, height: number, first: number, max: number) => {
+        const size = Math.max(1, Math.round(height * Math.min(1, height / Math.max(1, total))))
+        const at   = max === 0 ? 0 : Math.round((height - size) * first / max)
+        return (i: number) => total <= height ? "  " : i >= at && i < at + size ? " █" : " ░"
+    }
     const field  = (name: string, value: string, width: number, wrap: "truncate" | "truncate-start" = "truncate") =>
         h(Box, { key: name },
             h(Box, { flexShrink: 0 },
@@ -350,23 +420,41 @@ export const renderAgents = (ctx: BoardCtx) => {
             field("heartbeat:",         `${agentDuration(now - a.beat)} ago`, 18),
             field("usage (total):",     agentUsage(a.usage?.total), 18),
             field("usage (last job):",  agentUsage(a.usage?.last), 18) ]), false, true))
+    const logBar = bar(logLines.length, logH, logFirst, logMax)
+    const defBar = bar(def.lines.length, def.height, def.first, def.max)
+    const defSrc = def.sources?.sources ?? []
+    const defCur = defSrc.at(def.at)
+    const defMsg = selected === undefined ? empty : def.sources === null ? "loading definition …" : def.sources.error ?? "(no definition available)"
+    const rows   = !def.shown ? (agent === undefined ? [ h(Text, { key: "none", ...cx("dim", dim && "dimmed") }, none) ] :
+        lines.length === 0 ? [ h(Text, { key: "none", ...cx("dim", dim && "dimmed") }, "(no processing log lines yet)") ] :
+            lines.map((line, i) => h(Box, { key: logFirst + i },
+                h(Box, { flexGrow: 1, flexShrink: 1 },
+                    h(Text, cx("truncate", dim && "dimmed"),
+                        h(Text, cx("normal", dim && "dimmed"), line.prefix),
+                        ...(line.task !== "" ? [ h(Text, cx(line.tone, "badge", dim && "dimmed"), ` ≡ ${line.task} `), " " ] : []),
+                        h(Text, cx(line.tone, dim && "dimmed"), line.level),
+                        h(Text, cx(line.tone, dim && "dimmed"), line.text))),
+                h(Text, cx("signal", dim && "dimmed"), logBar(i))))) :
+        defCur === undefined ? [ h(Text, { key: "none", ...cx("dim", dim && "dimmed") }, defMsg) ] : [
+            h(Box, { key: "tabs" },
+                ...defSrc.flatMap((src, k) => [ ...(k > 0 ? [ h(Text, { key: `gap-${k}` }, " ") ] : []),
+                    h(Text, { key: src.label, color: k === def.at ? palette.signal : palette.accent, bold: k === def.at, inverse: true, dimColor: dim },
+                        ` ${clean(src.label)} `) ]),
+                h(Box, { flexGrow: 1 }),
+                h(Text, cx("dim", dim && "dimmed"), "read-only ")),
+            h(Text, { key: "gap" }, " "),
+            ...def.lines.slice(def.first, def.first + def.height).map((line, i) => h(Box, { key: `def-${def.first + i}` },
+                h(Box, { flexGrow: 1, flexShrink: 1 },
+                    h(Text, cx("normal", "truncate", dim && "dimmed"), line === "" ? " " : line)),
+                h(Text, cx("signal", dim && "dimmed"), defBar(i)))) ]
+    const pos    = def.shown ? (defCur === undefined ? null : def.lines.length <= def.height ? `[ ${def.lines.length} lines ]` :
+        `[ lines ${def.first + 1}–${Math.min(def.lines.length, def.first + def.height)} of ${def.lines.length} ]`) :
+        agent === undefined ? null : logLines.length <= logH ? `[ ${logLines.length} lines ]` :
+            `[ lines ${logFirst + 1}–${logFirst + lines.length} of ${logLines.length} · ${logFirst >= logMax ? "following" : "scrolled"} ]`
     const log    = h(Box, { key: "log", flexGrow: 1 },
-        h(Box, { paddingLeft: 1, ...cx("grow", "column", "frame", "border-dim", dim && "border-dimmed") },
-            ...(agent === undefined ? [ h(Text, { key: "none", ...cx("dim", dim && "dimmed") }, none) ] :
-                lines.length === 0 ? [ h(Text, { key: "none", ...cx("dim", dim && "dimmed") }, "(no processing log lines yet)") ] :
-                    lines.map((line, i) => h(Box, { key: logFirst + i },
-                        h(Box, { flexGrow: 1, flexShrink: 1 },
-                            h(Text, cx("truncate", dim && "dimmed"),
-                                h(Text, cx("normal", dim && "dimmed"), line.prefix),
-                                ...(line.task !== "" ? [ h(Text, cx(line.tone, "badge", dim && "dimmed"), ` ≡ ${line.task} `), " " ] : []),
-                                h(Text, cx(line.tone, dim && "dimmed"), line.level),
-                                h(Text, cx(line.tone, dim && "dimmed"), line.text))),
-                        h(Text, cx("signal", dim && "dimmed"),
-                            logLines.length <= logH ? "  " : i >= thumbY && i < thumbY + thumbH ? " █" : " ░"))))),
-        title("Recent Log Entries"),
-        ...(agent !== undefined ? [ h(Box, { key: "pos", position: "absolute", bottom: 0, right: 2 },
-            h(Text, cx("dim", dim && "dimmed"), logLines.length <= logH ? `[ ${logLines.length} lines ]` :
-                `[ lines ${logFirst + 1}–${logFirst + lines.length} of ${logLines.length} · ${logFirst >= logMax ? "following" : "scrolled"} ]`)) ] : []))
+        h(Box, { paddingLeft: 1, ...cx("grow", "column", "frame", "border-dim", dim && "border-dimmed") }, ...rows),
+        frameTitle(false, h(Text, cx(!def.shown && "bold"), "Recent Log Entries"), " │ ", h(Text, cx(def.shown && "bold"), "Definition")),
+        ...(pos !== null ? [ h(Box, { key: "pos", position: "absolute", bottom: 0, right: 2 }, h(Text, cx("dim", dim && "dimmed"), pos)) ] : []))
     const detail = h(Box, { key: "detail", flexGrow: 1, height: boardH, marginLeft: 1, flexDirection: "column" }, op, info, log)
     return [
         h(Box, { key: "agents", height: boardH, paddingX: 1 }, master, detail),
@@ -374,12 +462,14 @@ export const renderAgents = (ctx: BoardCtx) => {
             h(Text, cx("hint", "truncate", dim && "dimmed"), keysHint(ctx.surface, selected === undefined ? " " : [
                 "agent: ",    h(Text, { key: "agent",  ...cx("bold") }, clean(agentLabel(selected))),
                 ...(agentOp.title !== "" ? [
-                    " · operation: ", h(Text, { key: "op", ...cx("bold") }, agentOp.title) ] : []) ]))),
+                    " · operation: ", h(Text, { key: "op", ...cx("bold") }, agentOp.title) ] : []),
+                ...(def.shown ? [ " · detail: ", h(Text, { key: "detail", ...cx("bold") }, "definition (read-only)") ] : []) ]))),
         h(Box, { key: "keys1", ...cx("bar") },
             h(Text, cx("hint", dim && "dimmed"),
                 "↑/↓/Left-Click: select agent · " +
                 (entry !== null ? `a: ${entry.section === "active" ? "deactivate" : "activate"} agent · ` : "") +
-                "⇈/⇊/⇱/⇲: page/top/bottom agent log · ⇧↑/⇧↓/Mouse-Wheel: scroll agent log")),
+                `d: show ${def.shown ? "log" : "definition"} · ${def.shown ? "Tab: next source · " : ""}` +
+                "⇈/⇊/⇱/⇲: page/top/bottom · ⇧↑/⇧↓/Mouse-Wheel: scroll")),
         h(Box, { key: "keys2", ...cx("bar") },
             h(Text, cx("hint", dim && "dimmed"),
                 `${fleet?.exists === true ? `F: ${fleet.running ? "restart" : "start"} fleet · ` : ""}v/V: ${ctx.cycleHint("agents")} · M: ${mouse ? "disable" : "enable"} mouse · ?: hide key hints · q: quit`))

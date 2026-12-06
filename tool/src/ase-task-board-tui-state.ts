@@ -761,8 +761,8 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
     }, [ grow, growable ])
 
     /*  the agents view: its agent cards, the selected one, and the scrolled processing log of its agent  */
-    const { cards, agentIdx, card, agent, agentOp, logLines, logH, logFirst, logMax, selectAgent, scrollLog, focusAgent } =
-        useAgentsView(agents, fleet, columns, boardH)
+    const { cards, agentIdx, card, agent, agentOp, logLines, logH, logFirst, logMax, def, selectAgent, scrollLog, focusAgent } =
+        useAgentsView({ client, view, agents, fleet, columns, boardH })
 
     /*  the fleet section of the selected agent card if the fleet configuration is valid, and the
         confirmation of a fleet start (or the notice of its refusal)  */
@@ -909,7 +909,7 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
         places, graphTitles, boardH, dialogW, dialogBodyH, tabLabels, dialogSel, dialogLines, dialogScroll, dialogDiff, clearDiff,
         panes, geo, areas, inDialog, cursor,
         transferCard, transferList, fit, viewH, viewW, x, y, nodes, dim, pulse, now, beatOf, online, store, busy, busyTick,
-        agents, fleet, entry, setAgentActive, confirmFleetStart, working, cycleView, cycleHint, viewMenu, setViewMenu, viewMenuViews, cards, agentIdx, card, agent, agentOp, logLines, logH, logFirst, logMax, selectAgent, scrollLog, stats, range, setRange, stepRange,
+        agents, fleet, entry, setAgentActive, confirmFleetStart, working, cycleView, cycleHint, viewMenu, setViewMenu, viewMenuViews, cards, agentIdx, card, agent, agentOp, logLines, logH, logFirst, logMax, def, selectAgent, scrollLog, stats, range, setRange, stepRange,
         flow, flowLayout, flowSel, setFlowSel, flowPlaces, focusAgent, scrollFlow,
         toggle, toggleFlag, setHeights, startEdit, startChat, startPrompt, startRequest, cancelPrompt, submitPrompt, remove, transferTo,
         startAssign, assignTo, drop,

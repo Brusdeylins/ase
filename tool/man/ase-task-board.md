@@ -511,7 +511,7 @@ shown agents), and re-established.
 
 ### Fleet in the Agent Logs View
 
-The terminal board lacks the pane `Fleet Section` and the definition.
+The terminal board lacks the pane `Fleet Section`.
 
 The agent logs view also lists the agents of the fleet configuration
 `.ase/fleet.yaml` of the project (see `ase-agent-fleet`(1)), without an
@@ -594,11 +594,15 @@ foreground. Like the chats, it requires the authentication of the
 service (see `ase-service`(1)).
 
 The title of the detail view shows `Recent Log Entries | Definition`,
-both parts clickable (or `d`), switching it between the agent log and
+both parts clickable in the web board (in the terminal board, the
+shown part is in bold), switching it by `d` between the agent log and
 the read-only definition of the selected agent, which stays shown while
-selecting other agents. The definition shows its sources as small tabs
-(selected by a click or `Tab`), followed by `read-only`, and the text of
-the selected one below: `fleet.yaml › <section>`, the lines of the
+selecting other agents (the information line of the terminal board
+then ends with `detail: definition (read-only)`). The definition shows
+its sources as small tabs (selected by `Tab`, in the web board also by
+a click), followed by `read-only`, and the text of
+the selected one below (its lines cut in the terminal board):
+`fleet.yaml › <section>`, the lines of the
 section of the agent as in the configuration file (for an inactive agent
 its commented-out lines, with the token of an agent relay URL redacted),
 `kind <kind>`, the definition of its agent kind (the text of its
@@ -788,9 +792,9 @@ except `Ctrl`+`C`, which quits the terminal board in any case.
 - `F`: Start the fleet, resp. restart the running fleet, after a
   confirmation. See **Fleet in the Agent Logs View**.
 - `d`: Toggle the detail view between the log and the definition of the
-  selected agent (web board only). See **Fleet in the Agent Logs View**.
+  selected agent. See **Fleet in the Agent Logs View**.
 - `Tab`: Select the next source of the definition, around, while it is
-  shown (web board only). See **Fleet in the Agent Logs View**.
+  shown. See **Fleet in the Agent Logs View**.
 
 ### Agent Graph View
 
