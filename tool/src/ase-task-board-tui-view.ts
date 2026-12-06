@@ -8,7 +8,7 @@ import React                                  from "react"
 import { Box, Text }                          from "ink"
 import type { BoxProps, DOMElement }          from "ink"
 
-import { splitHeight, laneWeight, rowLanes, toneOf, cardLabel, groupLabel, editMarker, effortMarker, clampLines, glueId, glueTitle, glueGroup, agentLabel, badgesOf, viewCycleHint } from "./ase-task-board-core.js"
+import { splitHeight, laneWeight, rowLanes, toneOf, cardLabel, groupLabel, editMarker, effortMarker, clampLines, glueId, glueTitle, glueGroup, agentLabel, badgesOf } from "./ase-task-board-core.js"
 import type { Board, Card, GroupSpec, LaneSpec, Surface, AgentsState } from "./ase-task-board-core.js"
 import type { AgentPresence }                 from "./ase-agent-relay-core.js"
 import { drawGraphText }                      from "./ase-task-board-graph.js"
@@ -424,7 +424,7 @@ const renderGroup = (ctx: ViewCtx, group: GroupSpec, g: number, width: number, h
 
 /*  render the lane view  */
 export const renderLanes = (ctx: BoardCtx) => {
-    const { board, surface, sel, dim, carry, fit, columns, boardH, mouse, pulse, grown, cardRef, laneRef, groupRef, agents, working } = ctx
+    const { board, surface, sel, dim, carry, fit, columns, boardH, mouse, pulse, grown, cardRef, laneRef, groupRef, agents, working, cycleHint } = ctx
     const total  = board.groups.length
     const shown  = fit.last - fit.first + 1
     const arrows = shown < total && !grown
@@ -460,7 +460,7 @@ export const renderLanes = (ctx: BoardCtx) => {
                     `C: ${rowMin ? "expand" : "collapse"} lane row`)),
             h(Box, { key: "keys3", ...cx("bar") },
                 h(Text, cx("hint", dim && "dimmed"),
-                    `t: ${surface.titles ? "collapse" : "expand"} titles · v/V: ${viewCycleHint("lanes", agents !== null, ctx.chatsEnabled)} (cancels move)`)),
+                    `t: ${surface.titles ? "collapse" : "expand"} titles · v/V: ${cycleHint("lanes")} (cancels move)`)),
             h(Box, { key: "keys4", ...cx("bar") },
                 h(Text, cx("hint", dim && "dimmed"),
                     `Left-Click: select target lane · M: ${mouse ? "disable" : "enable"} mouse · ?: hide key hints · q: quit`))
@@ -479,7 +479,7 @@ export const renderLanes = (ctx: BoardCtx) => {
                     (grown ? "" :
                         `c: ${folded ? "expand" : "collapse"} phase · C: ${rowMin ? "expand" : "collapse"} lane row · +/-/0: resize/reset lane · `) +
                     `t: ${surface.titles ? "collapse" : "expand"} titles · ` +
-                    `/: filter tasks · v/V: ${viewCycleHint("lanes", agents !== null, ctx.chatsEnabled)}`)),
+                    `/: filter tasks · v/V: ${cycleHint("lanes")}`)),
             h(Box, { key: "keys4", ...cx("bar") },
                 h(Text, cx("hint", dim && "dimmed"),
                     `Left-Click: select task/lane/phase · Double-Click: ${grown ? "view task / shrink lane" : "view task, collapse/expand lane/phase"} · ` +
@@ -490,7 +490,7 @@ export const renderLanes = (ctx: BoardCtx) => {
 
 /*  render the graph view  */
 export const renderGraph = (ctx: BoardCtx) => {
-    const { board, sel, dim, layout, boardH, x, y, viewH, viewW, graphView, graphTitles, surface, mouse, pulse, agents, working } = ctx
+    const { board, sel, dim, layout, boardH, x, y, viewH, viewW, graphView, graphTitles, surface, mouse, pulse, agents, working, cycleHint } = ctx
     const card = sel.id !== "" ? board.cards.get(sel.id) : undefined
     if (layout === null)
         return [ h(Box, { key: "graph", height: boardH, marginX: 1, paddingX: 1, ...cx("frame", "border-dim") },
@@ -541,7 +541,7 @@ export const renderGraph = (ctx: BoardCtx) => {
                 `s: ${surface.standalone ? "hide" : "show"} standalone tasks`)),
         h(Box, { key: "keys3", ...cx("bar") },
             h(Text, cx("hint", dim && "dimmed"),
-                `/: filter tasks · v/V: ${viewCycleHint("graph", agents !== null, ctx.chatsEnabled)} · M: ${mouse ? "disable" : "enable"} mouse · ?: hide key hints · q: quit`))
+                `/: filter tasks · v/V: ${cycleHint("graph")} · M: ${mouse ? "disable" : "enable"} mouse · ?: hide key hints · q: quit`))
     ]
 }
 
@@ -550,7 +550,7 @@ export const renderGraph = (ctx: BoardCtx) => {
     the selected state (with the agent cards observing, writing, and gating on it), in the
     information line  */
 export const renderFlow = (ctx: BoardCtx) => {
-    const { agents, flow, flowLayout, flowSel, dim, boardH, x, y, viewH, viewW, graphView, mouse, pulse, beatOf } = ctx
+    const { agents, flow, flowLayout, flowSel, dim, boardH, x, y, viewH, viewW, graphView, mouse, pulse, beatOf, cycleHint } = ctx
     const card  = flow.cards.get(flowSel)
     const rel   = card === undefined && flowSel !== "" && !isFlowCard(flowSel) ? flowRelations(flow, flowSel) : null
     const names = (cards: FlowCard[]) => cards.map((c) =>
@@ -610,7 +610,7 @@ export const renderFlow = (ctx: BoardCtx) => {
                 "⇈/⇊/⇱/⇲/Wheel: scroll canvas")),
         h(Box, { key: "keys2", ...cx("bar") },
             h(Text, cx("hint", dim && "dimmed"),
-                `v/V: ${viewCycleHint("flow", agents !== null, ctx.chatsEnabled)} · M: ${mouse ? "disable" : "enable"} mouse · ?: hide key hints · q: quit`))
+                `v/V: ${cycleHint("flow")} · M: ${mouse ? "disable" : "enable"} mouse · ?: hide key hints · q: quit`))
     ]
 }
 
@@ -811,7 +811,7 @@ const statsUsage = (stats: NonNullable<BoardCtx["stats"]>, dim: boolean, width: 
     the usage frames show a hint (resp. "n/a" values) without any tracked usage data  */
 const UNTRACKED = "no tracked usage data available (see telemetry.enabled)"
 export const renderStats = (ctx: BoardCtx) => {
-    const { stats, range, rangeRef, columns, boardH, dim, mouse, filter, agents } = ctx
+    const { stats, range, rangeRef, columns, boardH, dim, mouse, filter, cycleHint } = ctx
     const innerW = Math.max(20, columns - 6)
 
     /*  the widths of the frames of the rows with two frames (the left one taking two thirds,
@@ -984,7 +984,7 @@ export const renderStats = (ctx: BoardCtx) => {
             h(Text, cx("hint", dim && "dimmed"), keysHint(ctx.surface, [ "statistics of ", h(Text, { key: "n", ...cx("bold") }, String(shown)),
                 ` ${filter !== "" ? "filtered " : ""}tasks`, ...(range !== "total" ? [ " ", h(Text, { key: "r", ...cx("bold") }, statsRangeLabels[range]) ] : []) ]))),
         h(Box, { key: "keys1", ...cx("bar") },
-            h(Text, cx("hint", dim && "dimmed"), `←/→: select time range · /: filter tasks · v/V: ${viewCycleHint("stats", agents !== null, ctx.chatsEnabled)}`)),
+            h(Text, cx("hint", dim && "dimmed"), `←/→: select time range · /: filter tasks · v/V: ${cycleHint("stats")}`)),
         h(Box, { key: "keys2", ...cx("bar") },
             h(Text, cx("hint", dim && "dimmed"),
                 `M: ${mouse ? "disable" : "enable"} mouse · ?: hide key hints · q: quit`))

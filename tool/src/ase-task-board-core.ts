@@ -144,14 +144,16 @@ export const viewLabels: Record<SurfaceView, string> = {
     chats:  "board-chats"
 }
 
-/*  the cycle order of the views (with the agent views only with an agent relay, and the chats view
-    only with enabled pseudo-terminal sessions of the service), and the action of the key hint
-    cycling them forward ("v") and backward ("V")  */
-export const viewOrder = (relay: boolean, chats: boolean): SurfaceView[] => [
-    "lanes", "graph", "stats", ...(relay ? [ "agents", "flow" ] as const : []), ...(chats ? [ "chats" ] as const : [])
+/*  the cycle order of the views (with the agent logs view only with an agent relay or a fleet
+    configuration, the agent graph view only with an agent relay, and the chats view only with
+    enabled pseudo-terminal sessions of the service), and the action of the key hint cycling them
+    forward ("v") and backward ("V")  */
+export const viewOrder = (relay: boolean, fleet: boolean, chats: boolean): SurfaceView[] => [
+    "lanes", "graph", "stats", ...(relay ? [ "agents", "flow" ] as const : fleet ? [ "agents" ] as const : []),
+    ...(chats ? [ "chats" ] as const : [])
 ]
-export const viewCycleHint = (view: SurfaceView, relay: boolean, chats: boolean): string => {
-    const views = viewOrder(relay, chats)
+export const viewCycleHint = (view: SurfaceView, relay: boolean, fleet: boolean, chats: boolean): string => {
+    const views = viewOrder(relay, fleet, chats)
     const i     = views.indexOf(view)
     return `view ${viewLabels[views[(i + 1) % views.length]]}/${viewLabels[views[(i + views.length - 1) % views.length]]}`
 }
@@ -1061,7 +1063,7 @@ export const agentDuration = (ms: number): string => {
     const s = Math.max(0, Math.floor(ms / 1000))
     return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m` : s < 86400 ? `${Math.floor(s / 3600)}h` : `${Math.floor(s / 86400)}d`
 }
-export const agentLabel = (agent: AgentPresence): string =>
+export const agentLabel = (agent: Pick<AgentPresence, "name" | "kind">): string =>
     agent.name !== agent.kind ? `${agent.name} (${agent.kind})` : agent.name
 export const agentUser = (agent: AgentPresence): string =>
     agent.user === undefined ? "n/a" :

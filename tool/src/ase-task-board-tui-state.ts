@@ -9,7 +9,7 @@ import { useApp, useWindowSize }              from "ink"
 
 import type Log                               from "./ase-lib-log.js"
 import {
-    BoardState, byCreation, toneOf, busyAgents, agentsDigest, assignable, viewOrder
+    BoardState, byCreation, toneOf, busyAgents, agentsDigest, assignable, viewOrder, viewCycleHint
 }                                             from "./ase-task-board-core.js"
 import type { Board, Surface, SurfaceFlag, SurfaceList, SurfaceView, StoreState, AgentsState, ChatLayout } from "./ase-task-board-core.js"
 import type { BoardClient, BoardModel, BoardChats } from "./ase-task-board-client.js"
@@ -234,8 +234,9 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
         time, coalescing the changes meanwhile), the kind and connection state of the task store,
         the agents passed by the agent relay (if any, else null, and undefined until known), and the
         state of the fleet configuration (taken over as pushed, as it changes rarely),
-        where the agents view and the agent graph fall back to the lanes view without an agent
-        relay, and where, outside of them, a frame of the agents is taken over only if it
+        where the agent graph (and the agents view without a fleet configuration, too) falls back to
+        the lanes view without an agent relay, and where, outside of them, a frame of the agents is
+        taken over only if it
         visibly changes the agents there (and not on a mere heartbeat or on new processing log
         lines), in order to not needlessly re-render the board, while the latest frame is taken
         over as soon as the agents view or the agent graph is entered, and the board chats (null
@@ -299,9 +300,9 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
     const agents  = relayed ?? null
     const working = React.useMemo(() => busyAgents(agents), [ agents ])
     React.useEffect(() => {
-        if ((view === "agents" || view === "flow") && relayed === null)
+        if (relayed === null && (view === "flow" || (view === "agents" && fleet !== null && !fleet.exists)))
             setView("lanes")
-    }, [ view, relayed ])
+    }, [ view, relayed, fleet ])
 
     /*  the chats view falls back to the lanes view once it is known that the service runs no
         pseudo-terminal sessions  */
@@ -311,17 +312,20 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
             setView("lanes")
     }, [ view, chats ])
 
-    /*  cycle (forward or backward) through the views: lanes, graph, stats, (with an agent relay)
-        agents and flow, and (with pseudo-terminal sessions) chats  */
+    /*  cycle (forward or backward) through the views: lanes, graph, stats, (with an agent relay or
+        a fleet configuration) agents, (with an agent relay) flow, and (with pseudo-terminal
+        sessions) chats, and the action of the key hint doing so  */
+    const fleetOn   = fleet?.exists === true
     const cycleView = (back = false): void => {
-        const views = viewOrder(agents !== null, chatsEnabled)
+        const views = viewOrder(agents !== null, fleetOn, chatsEnabled)
         setView(views[(views.indexOf(view) + (back ? views.length - 1 : 1)) % views.length])
     }
+    const cycleHint = (v: SurfaceView): string => viewCycleHint(v, agents !== null, fleetOn, chatsEnabled)
 
     /*  the pulldown menu of the view value of the header, open while hovered (with the hovered view
         highlighted), offering the views of the cycle order for selecting one directly  */
     const [ viewMenu, setViewMenu ] = React.useState<{ hover: SurfaceView | null } | null>(null)
-    const viewMenuViews = viewOrder(agents !== null, chatsEnabled)
+    const viewMenuViews = viewOrder(agents !== null, fleetOn, chatsEnabled)
 
     /*  the agent graph of the agents (with the lifecycle states placed as in the lanes), laid out
         only whenever its structure changes (and not on a mere change of the contents of its cards),
@@ -747,9 +751,9 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
             setGrow(false)
     }, [ grow, growable ])
 
-    /*  the agents view: its agents, the selected one, and the scrolled processing log of the latter  */
-    const { agentList, agentIdx, agent, agentOp, logLines, logH, logFirst, logMax, selectAgent, scrollLog, focusAgent } =
-        useAgentsView(agents, columns, boardH)
+    /*  the agents view: its agent cards, the selected one, and the scrolled processing log of its agent  */
+    const { cards, agentIdx, card, agent, agentOp, logLines, logH, logFirst, logMax, selectAgent, scrollLog, focusAgent } =
+        useAgentsView(agents, fleet, columns, boardH)
 
     /*  the tabs of the read dialog, the lines of its selected tab (clamped to
         the existing tabs, and wrapped to the text width of its plan), and the maximum
@@ -852,7 +856,7 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
     /*  pulse the tasks of active lanes (or the active nodes of the graph, or the busy agents), but only while
         any of them (or its pulse) is actually visible, in order to not needlessly re-render the board  */
     const shown   = grown ? [ { ...board.groups[sel.g], lanes: [ board.groups[sel.g].lanes[sel.l] ] } ] : board.groups.slice(fit.first, fit.last + 1)
-    const agentsBusy = (view === "agents" && agentList.some((a) => a.state === "busy"))
+    const agentsBusy = (view === "agents" && cards.some((c) => c.agent?.state === "busy"))
         || (view === "flow" && flowLayout !== null && [ ...flowLayout.graph.nodes.values() ].some((n) => flow.cards.get(n.id)?.busy === true
             && n.y >= y && n.y < y + viewH && n.x + n.w - 3 >= x && n.x + n.w - 3 < x + viewW))
     const pulsing = !dim && (agentsBusy || (view === "lanes" ?
@@ -885,7 +889,7 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
         places, graphTitles, boardH, dialogW, dialogBodyH, tabLabels, dialogSel, dialogLines, dialogScroll, dialogDiff, clearDiff,
         panes, geo, areas, inDialog, cursor,
         transferCard, transferList, fit, viewH, viewW, x, y, nodes, dim, pulse, now, beatOf, online, store, busy, busyTick,
-        agents, fleet, working, cycleView, viewMenu, setViewMenu, viewMenuViews, agentList, agentIdx, agent, agentOp, logLines, logH, logFirst, logMax, selectAgent, scrollLog, stats, range, setRange, stepRange,
+        agents, fleet, working, cycleView, cycleHint, viewMenu, setViewMenu, viewMenuViews, cards, agentIdx, card, agent, agentOp, logLines, logH, logFirst, logMax, selectAgent, scrollLog, stats, range, setRange, stepRange,
         flow, flowLayout, flowSel, setFlowSel, flowPlaces, focusAgent, scrollFlow,
         toggle, toggleFlag, setHeights, startEdit, startChat, startPrompt, startRequest, cancelPrompt, submitPrompt, remove, transferTo,
         startAssign, assignTo, drop,

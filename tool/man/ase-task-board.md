@@ -56,8 +56,8 @@ Besides the *task lanes* view, the boards show the *task graph* view,
 the dependency graph of the tasks derived from their `After:` keys
 (where an epic implicitly comes after all other tasks of its group),
 the *task stats* view with the statistics of the tasks, and with an
-agent relay the *agent logs* view and the *agent graph* view (the web
-board shows the agent logs view with a fleet configuration, too), and
+agent relay the *agent logs* view and the *agent graph* view (the agent
+logs view with a fleet configuration, too), and
 with pseudo-terminal sessions the *board chats* view. All views are
 cycled via `v`, while hovering over the `view:` value of the header
 opens a pulldown menu of all views, where a click onto a view selects it
@@ -500,9 +500,8 @@ while not scrolled up. When the selected agent vanishes, its neighbor
 is selected instead.
 
 The information line shows the selected agent and the title of its
-operation (if any). Without an agent relay,
-the agent logs view is skipped (in the web board: without a fleet
-configuration, too).
+operation (if any). Without an agent relay and without a fleet
+configuration, the agent logs view is skipped.
 
 An agent stopping vanishes from the board immediately, while an agent
 missing its heartbeat vanishes after 30 to 35 seconds. A relay
@@ -512,7 +511,8 @@ shown agents), and re-established.
 
 ### Fleet in the Agent Logs View
 
-The terminal board shows only the line `fleet:` of the following.
+The terminal board lacks the pane `Fleet Section`, the activation of
+agents, the start of the fleet, and the definition.
 
 The agent logs view also lists the agents of the fleet configuration
 `.ase/fleet.yaml` of the project (see `ase-agent-fleet`(1)), without an
@@ -534,7 +534,8 @@ agents active`, and, on the next line, whether `fleet.yaml` changed
 since the fleet loaded it, or else the error of the configuration or the
 failure of the last fleet start, in the signal color.
 
-Each card shows its state besides its name:
+Each card shows its state besides its name (in the terminal board,
+except `running`):
 
 - `running`: the agent runs.
 - `restarting`: the agent is a member of the running fleet, which
@@ -557,8 +558,13 @@ its `prompt:` and `followup:` prompts with the skill and the arguments,
 each followed by the argument hint of the skill, and the error of the
 agent, if any, in the signal color. A definition in a TypeScript or
 JavaScript file is not run by the board, so the pane notes that it is
-checked at the fleet start only. The panes `Process` and `Accounting`
-show `not running` for an agent not running.
+checked at the fleet start only. The `task:` of an agent not running is
+`none` (in the terminal board, followed by its state), and its `mode:`
+is the one resolved from the
+configuration (`in code` for a definition in a TypeScript or JavaScript
+file, which the board does not run). The pane `Operation` shows its
+resolved title and description, while `Process`, `Accounting`, and the
+detail view show `not running`.
 
 The button `activate` resp. `deactivate` in the head of each card (or
 `a` for the selected agent) activates resp. deactivates the agent: the
@@ -677,9 +683,8 @@ except `Ctrl`+`C`, which quits the terminal board in any case.
 ### Every View
 
 - `v`: Cycle the view: task lanes, task graph, task stats, (with an
-  agent relay) agent logs and agent graph (the web board also shows the
-  agent logs with a fleet configuration), and (with pseudo-terminal
-  sessions) board chats.
+  agent relay or a fleet configuration) agent logs, (with an agent
+  relay) agent graph, and (with pseudo-terminal sessions) board chats.
 - `V`: Cycle the view backward.
 - `/`: Focus the `filter:` field (not in the agent logs, agent graph,
   and board chats views).

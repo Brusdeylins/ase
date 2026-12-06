@@ -393,7 +393,7 @@ export const handleMotion = (ctx: BoardCtx, mx: number, my: number): void => {
 export const handleMouse = (ctx: BoardCtx, btn: number, mx: number, my: number): void => {
     const {
         board, surface, view, setFilter, typing, setTyping, sel, setSel, carry, lastClick, laneBoxes, headBoxes,
-        agentBoxes, boxAt, agentList, agentIdx, selectAgent, scrollLog, rangeBoxes, setRange, scrollFlow,
+        agentBoxes, boxAt, cards, agentIdx, selectAgent, scrollLog, rangeBoxes, setRange, scrollFlow,
         panes, inDialog
     } = ctx
 
@@ -446,7 +446,7 @@ export const handleMouse = (ctx: BoardCtx, btn: number, mx: number, my: number):
             scrollLog(btn === 64 ? -3 : 3)
         else if (btn === 0) {
             const id = boxAt(agentBoxes.current, mx, my)
-            const k  = agentList.findIndex((agent) => agent.id === id)
+            const k  = cards.findIndex((c) => c.id === id)
             if (k >= 0 && k !== agentIdx)
                 selectAgent(k - agentIdx)
         }
