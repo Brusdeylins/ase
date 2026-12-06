@@ -201,8 +201,9 @@ const handlePopupMouse = (ctx: BoardCtx, btn: number, mx: number, my: number): b
         return true
     }
     if (confirm !== null) {
-        /*  a click onto the " delete " or " cancel " (resp. " restore " or " discard ") button
-            of the confirmation popup presses it, while a click outside the popup cancels  */
+        /*  a click onto the " delete " or " cancel " (resp. " restore " or " discard ", resp. " start "
+            or " restart ") button of the confirmation popup presses it, while a click outside the
+            popup cancels  */
         const box  = confirmBox(confirm.kind, columns, rows)
         const away = mx < box.left || mx >= box.left + box.width || my < box.top || my >= box.top + box.height
         if (btn === 0 && my === box.row && mx >= box.yesX && mx < box.yesX + box.yesW)
@@ -684,10 +685,11 @@ const handlePopupKey = (ctx: BoardCtx, input: string, key: Key): void => {
         return
     }
 
-    /*  answer the confirmation of a task deletion (resp. of restoring a draft): "y" deletes (resp.
-        restores), "n" cancels (resp. discards), ESC cancels, the left/right arrows and TAB/Shift+TAB
-        switch the selected button, RETURN and SPACE press it, and all other keys (also Shift+"y"
-        resp. Shift+"n" under the kitty keyboard protocol) are ignored  */
+    /*  answer the confirmation of a task deletion (resp. of restoring a draft, resp. of a fleet
+        start): "y" deletes (resp. restores, resp. starts), "n" cancels (resp. discards), ESC
+        cancels, the left/right arrows and TAB/Shift+TAB switch the selected button, RETURN and
+        SPACE press it, and all other keys (also Shift+"y" resp. Shift+"n" under the kitty
+        keyboard protocol) are ignored  */
     if (confirm !== null) {
         if (input === "y" && !key.shift)
             answerConfirm(true)
@@ -1006,7 +1008,7 @@ const handleTaskKey = (ctx: BoardCtx, input: string, key: Key, target: string): 
 /*  handle a key press within the agents view, the statistics view, the agent graph, or the chats view  */
 const handleViewKey = (ctx: BoardCtx, input: string, key: Key): void => {
     const {
-        view, toggleFlag, selectAgent, scrollLog, logH, entry, setAgentActive, stepRange, flowSel, setFlowSel, flowPlaces, scrollFlow, viewH,
+        view, toggleFlag, selectAgent, scrollLog, logH, entry, setAgentActive, confirmFleetStart, stepRange, flowSel, setFlowSel, flowPlaces, scrollFlow, viewH,
         selectBoardChat, toggleBoardChat, focusBoardChat, startNewChat
     } = ctx
     if (view === "chats") {
@@ -1025,14 +1027,16 @@ const handleViewKey = (ctx: BoardCtx, input: string, key: Key): void => {
     }
     else if (view === "agents") {
         /*  the arrows select an agent of the master list, "a" activates resp. deactivates its agent
-            (if configured), while Shift with the arrows, PgUp/PgDn, and Home/End scroll the log of
-            the detail view  */
+            (if configured), "F" starts resp. restarts the fleet, while Shift with the arrows,
+            PgUp/PgDn, and Home/End scroll the log of the detail view  */
         if ((key.upArrow || key.downArrow) && key.shift)
             scrollLog(key.upArrow ? -1 : 1)
         else if (key.upArrow || key.downArrow)
             selectAgent(key.upArrow ? -1 : 1)
         else if (input === "a" && !key.shift && entry !== null)
             setAgentActive(entry.name, entry.section !== "active")
+        else if (input === "F" || (input === "f" && key.shift))
+            confirmFleetStart()
         else if (key.pageUp || key.pageDown)
             scrollLog((key.pageUp ? -1 : 1) * Math.max(1, logH - 1))
         else if (key.home || key.end)

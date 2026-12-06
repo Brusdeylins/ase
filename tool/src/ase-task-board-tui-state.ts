@@ -32,7 +32,7 @@ import {
     useBusy, useHitBoxes, boxAt, placesOf, useBeats, usePromptActions, useEditorActions,
     useDialogContent
 }                                             from "./ase-task-board-tui-hooks.js"
-import { useAgentsView, fleetActions }        from "./ase-task-board-tui-agents.js"
+import { useAgentsView, fleetActions, fleetAsk } from "./ase-task-board-tui-agents.js"
 import { useTermPanes, paneLayout, windowLayout, dialogWidth, chatsLayout, chatsList } from "./ase-task-board-tui-term.js"
 import type { TermArea, TermSize, ChatTarget } from "./ase-task-board-tui-term.js"
 
@@ -139,6 +139,9 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
 
     /*  the busy popup of slow task store operations  */
     const { busy, busyTick, track } = useBusy()
+
+    /*  the actions on the fleet: activating an agent and starting the fleet  */
+    const { setAgentActive, startFleet } = fleetActions({ client, setNotice, track })
 
     /*  the rendered boxes for the mouse hit-testing  */
     const { cardBoxes, laneBoxes, groupBoxes, headBoxes, agentBoxes, rangeBoxes, graphView, cardRef, laneRef, groupRef, headRef, agentRef, rangeRef } = useHitBoxes()
@@ -582,8 +585,8 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
         })
     }
 
-    /*  answer the confirmation popup (true: delete resp. restore, false: cancel resp. discard,
-        null: cancel), where cancelling the restoring of a draft keeps the draft  */
+    /*  answer the confirmation popup (true: delete, restore, start, resp. restart, false: cancel resp.
+        discard, null: cancel), where cancelling the restoring of a draft keeps the draft  */
     const answerConfirm = (yes: boolean | null) => {
         if (confirm === null)
             return
@@ -593,6 +596,12 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
                 remove(confirm.id)
             else
                 setNotice(`deleting task "${confirm.id}" cancelled`)
+        }
+        else if (confirm.kind !== "draft") {
+            if (yes === true)
+                startFleet(confirm.kind)
+            else
+                setNotice(`${confirm.kind}ing the fleet cancelled`)
         }
         else if (yes !== null)
             startEdit(confirm.id !== "" ? confirm.id : null, yes)
@@ -756,9 +765,15 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
         useAgentsView(agents, fleet, columns, boardH)
 
     /*  the fleet section of the selected agent card if the fleet configuration is valid, and the
-        actions on the fleet  */
+        confirmation of a fleet start (or the notice of its refusal)  */
     const entry = fleet?.exists === true && fleet.error === null ? card?.entry ?? null : null
-    const { setAgentActive } = fleetActions({ client, setNotice, track })
+    const confirmFleetStart = (): void => {
+        const ask = fleet?.exists === true ? fleetAsk(fleet, cards) : null
+        if (typeof ask === "string")
+            setNotice(ask)
+        else if (ask !== null)
+            setConfirm(ask)
+    }
 
     /*  the tabs of the read dialog, the lines of its selected tab (clamped to
         the existing tabs, and wrapped to the text width of its plan), and the maximum
@@ -894,7 +909,7 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
         places, graphTitles, boardH, dialogW, dialogBodyH, tabLabels, dialogSel, dialogLines, dialogScroll, dialogDiff, clearDiff,
         panes, geo, areas, inDialog, cursor,
         transferCard, transferList, fit, viewH, viewW, x, y, nodes, dim, pulse, now, beatOf, online, store, busy, busyTick,
-        agents, fleet, entry, setAgentActive, working, cycleView, cycleHint, viewMenu, setViewMenu, viewMenuViews, cards, agentIdx, card, agent, agentOp, logLines, logH, logFirst, logMax, selectAgent, scrollLog, stats, range, setRange, stepRange,
+        agents, fleet, entry, setAgentActive, confirmFleetStart, working, cycleView, cycleHint, viewMenu, setViewMenu, viewMenuViews, cards, agentIdx, card, agent, agentOp, logLines, logH, logFirst, logMax, selectAgent, scrollLog, stats, range, setRange, stepRange,
         flow, flowLayout, flowSel, setFlowSel, flowPlaces, focusAgent, scrollFlow,
         toggle, toggleFlag, setHeights, startEdit, startChat, startPrompt, startRequest, cancelPrompt, submitPrompt, remove, transferTo,
         startAssign, assignTo, drop,

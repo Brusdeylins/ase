@@ -17,10 +17,11 @@ export type Carry = { id: string, from: string, targets: Set<string> }
 /*  the read dialog: its task, its selected tab, its first visible tab, and the scroll offsets of its tabs  */
 export type DialogState = { id: string, tab: number, first: number, scrolls: Record<number, number> }
 
-/*  the confirmation popup: of a task deletion, resp. of restoring the draft of a task plan which
-    failed to save earlier (under the empty id for a new task), with its selected button (the
-    "delete" resp. "restore" one, else the "cancel" resp. "discard" one)  */
-export type Confirm = { kind: "delete" | "draft", id: string, yes: boolean }
+/*  the confirmation popup: of a task deletion, of restoring the draft of a task plan which
+    failed to save earlier (under the empty id for a new task), resp. of a start or restart of the
+    fleet (under the empty id, with a note naming the busy agents), with its selected button (the
+    "delete", "restore", "start", resp. "restart" one, else the "cancel" resp. "discard" one)  */
+export type Confirm = { kind: "delete" | "draft" | "start" | "restart", id: string, yes: boolean, note?: string }
 
 /*  the prompt popup of a task: its prompt with the cursor position, its focused field (the
     request name, the prompt, or the request or cancel button), and, for a request by prompt

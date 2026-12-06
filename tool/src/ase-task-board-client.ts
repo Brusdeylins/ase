@@ -19,9 +19,11 @@ import type { AgentPresence, AgentLine }    from "./ase-agent-relay-core.js"
 import type { FleetView }                   from "./ase-agent-fleet-core.js"
 
 /*  the timeout of a request (generous, as e.g. the statistics load all plans of a remote
-    task store), and the minimum and maximum delay of the reconnection of the event stream
-    (doubled on each failed connection attempt in a row)  */
+    task store), the one of a fleet start (longer than the socket timeout of the service of 6.5 minutes),
+    and the minimum and maximum delay of the reconnection of the event stream (doubled on each
+    failed connection attempt in a row)  */
 const REQUEST_MS       = 2 * 60 * 1000
+const FLEET_MS         = 7 * 60 * 1000
 const RECONNECT_MIN_MS = 2 * 1000
 const RECONNECT_MAX_MS = 30 * 1000
 
@@ -92,12 +94,13 @@ export class BoardClient {
     }
 
     /*  a request to the board API (resp. with <root>, to another route of the service, like the
-        task chat), resolving its HTTP status and JSON data, where a missing route (answered by
-        hapi itself, i.e. with a status code in its data) means older ASE code  */
-    private async call<T> (method: "GET" | "POST" | "PUT" | "DELETE", route: string, body?: Record<string, unknown>, root = false): Promise<Response<T>> {
+        task chat) and a <timeout> (else the default one), resolving its HTTP status and JSON data,
+        where a missing route (answered by hapi itself, i.e. with a status code in its data) means
+        older ASE code  */
+    private async call<T> (method: "GET" | "POST" | "PUT" | "DELETE", route: string, body?: Record<string, unknown>, root = false, timeout = REQUEST_MS): Promise<Response<T>> {
         type Data = Partial<T> & { error?: string, statusCode?: number }
         const res = await ofetch.raw<Data>(`${root ? this.origin : this.base}${route}`, {
-            method, headers: this.headers, body, ignoreResponseError: true, timeout: REQUEST_MS
+            method, headers: this.headers, body, ignoreResponseError: true, timeout
         }).catch((err: unknown) => {
             throw new Error("board: ASE service not reachable", { cause: err })
         })
@@ -274,6 +277,15 @@ export class BoardClient {
         commenting out resp. uncommenting its section), which the service refuses unless it authenticates  */
     async fleetAgent (name: string, active: boolean): Promise<void> {
         await this.data("POST", `/api/fleet/agent/${encodeURIComponent(name)}`, { active })
+    }
+
+    /*  start resp. restart the fleet with its configuration file, where a start is awaited until
+        the fleet is ready, while a restart (which can take long) is run by the service in the
+        background, and which the service refuses unless it authenticates  */
+    async fleetStart (action: "start" | "restart"): Promise<void> {
+        const res = await this.call("POST", "/api/fleet/start", { action }, false, FLEET_MS)
+        if (res.status !== 200)
+            throw this.failure(res)
     }
 
     /*  subscribe to the event stream of the service, re-opening it after a connection loss

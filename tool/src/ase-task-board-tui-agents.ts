@@ -15,6 +15,7 @@ import type { FleetView, FleetAgent }         from "./ase-agent-fleet-core.js"
 import { h, clean, keysHint }                 from "./ase-task-board-tui-view.js"
 import { agentLogLines, agentLogKey }         from "./ase-task-board-tui-popup.js"
 import type { BoardCtx }                      from "./ase-task-board-tui-state.js"
+import type { Confirm }                       from "./ase-task-board-tui-model.js"
 import type { useBusy }                       from "./ase-task-board-tui-hooks.js"
 import { palette, cx, pulseFrames }           from "./ase-task-board-tui-style.js"
 
@@ -159,9 +160,22 @@ export const useAgentsView = (agents: AgentsState | null, fleet: FleetView | nul
     return { cards, agentIdx, card, agent, agentOp, logLines, logH, logFirst, logMax, selectAgent, scrollLog, focusAgent }
 }
 
+/*  the confirmation of a start of the fleet, resp. of a restart of the running fleet (naming its
+    busy agents), or the reason refusing it (an invalid configuration, or a restart in progress)  */
+export const fleetAsk = (fleet: FleetView, cards: AgentCard[]): Confirm | string => {
+    const action = fleet.running ? "restart" : "start"
+    if (fleet.error !== null || fleet.restarting)
+        return `${action}ing the fleet failed: ${fleet.error ?? "fleet: a restart of the fleet is in progress"}`
+    const busy = cards.filter((c) => c.agent?.state === "busy").map((c) => c.name)
+    return {
+        kind: action, id: "", yes: false,
+        note: busy.length > 0 ? `${busy.length} ${busy.length === 1 ? "agent" : "agents"} busy: ${busy.join(", ")}` : undefined
+    }
+}
+
 /*  the actions of the fleet in the agents view: activate resp. deactivate the agent <name> in the
-    fleet configuration (the service then pushes the changed fleet), noting that it applies at the
-    next fleet start  */
+    fleet configuration, noting that it applies at the next fleet start, and start resp. restart the
+    fleet (the service then pushing the changed fleet)  */
 export const fleetActions = (ctx: {
     client:    BoardClient
     setNotice: (notice: string | null) => void
@@ -176,7 +190,14 @@ export const fleetActions = (ctx: {
             setNotice(`${active ? "activating" : "deactivating"} agent "${name}" failed: ${err instanceof Error ? err.message : String(err)}`)
         })
     }
-    return { setAgentActive }
+    const startFleet = (action: "start" | "restart"): void => {
+        track({ text: `${action}ing fleet` }, client.fleetStart(action)).then(() => {
+            setNotice(action === "start" ? "fleet started" : "fleet restarting")
+        }).catch((err: unknown) => {
+            setNotice(`${action}ing the fleet failed: ${err instanceof Error ? err.message : String(err)}`)
+        })
+    }
+    return { setAgentActive, startFleet }
 }
 
 /*  render the status of the fleet above the cards of the master list of the agents view (on a
@@ -184,8 +205,8 @@ export const fleetActions = (ctx: {
     its configured agents are active (without the count for an invalid configuration, and without
     "active" if it does not fit), below it the error of its configuration or the failure of its last
     start (in signal color, on at most two lines), else whether the configuration changed since
-    the fleet loaded it, and a blank line, cut from the bottom to the <spare> lines the cards
-    leave (none if they leave none)  */
+    the fleet loaded it, and the key starting resp. restarting the fleet (unless it restarts), and
+    a blank line, cut from the bottom to the <spare> lines the cards leave (none if they leave none)  */
 const renderFleet = (fleet: FleetView, dim: boolean, width: number, spare: number) => {
     const bold   = (text: string) => h(Text, cx("bold"), text)
     const active = fleet.agents.filter((a) => a.section === "active").length
@@ -193,7 +214,9 @@ const renderFleet = (fleet: FleetView, dim: boolean, width: number, spare: numbe
     const state  = fleet.restarting ? "restarting" : fleet.running ? "running" : "not running"
     const long   = `fleet: ${state} · ${active}/${total} active`.length > width
     const note   = fleet.error ?? fleet.failure
-    const rows   = note !== null ? clampLines(clean(note), width, 2) : [ fleet.changed ? "fleet.yaml changed" : " " ]
+    const rows   = note !== null ? clampLines(clean(note), width, 2) : [
+        [ ...(fleet.changed ? [ "fleet.yaml changed" ] : []), ...(fleet.restarting ? [] : [ `F: ${fleet.running ? "restart" : "start"}` ]) ].join(" · ") || " "
+    ]
     const lines  = [
         h(Text, { key: "fleet", ...cx("normal", "truncate", dim && "dimmed") }, "fleet: ", bold(state),
             ...(fleet.error !== null ? [] : [ " · ", bold(String(active)), "/", bold(String(total)), long ? "" : " active" ])),
@@ -359,6 +382,6 @@ export const renderAgents = (ctx: BoardCtx) => {
                 "⇈/⇊/⇱/⇲: page/top/bottom agent log · ⇧↑/⇧↓/Mouse-Wheel: scroll agent log")),
         h(Box, { key: "keys2", ...cx("bar") },
             h(Text, cx("hint", dim && "dimmed"),
-                `v/V: ${ctx.cycleHint("agents")} · M: ${mouse ? "disable" : "enable"} mouse · ?: hide key hints · q: quit`))
+                `${fleet?.exists === true ? `F: ${fleet.running ? "restart" : "start"} fleet · ` : ""}v/V: ${ctx.cycleHint("agents")} · M: ${mouse ? "disable" : "enable"} mouse · ?: hide key hints · q: quit`))
     ]
 }

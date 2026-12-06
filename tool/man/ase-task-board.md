@@ -511,8 +511,7 @@ shown agents), and re-established.
 
 ### Fleet in the Agent Logs View
 
-The terminal board lacks the pane `Fleet Section`, the start of the
-fleet, and the definition.
+The terminal board lacks the pane `Fleet Section` and the definition.
 
 The agent logs view also lists the agents of the fleet configuration
 `.ase/fleet.yaml` of the project (see `ase-agent-fleet`(1)), without an
@@ -531,8 +530,9 @@ color.
 In the terminal board, the line `fleet:` (shown once the file exists)
 shows `5/9 active` (or just `5/9` if it does not fit) instead of `5 of 9
 agents active`, and, on the next line, whether `fleet.yaml` changed
-since the fleet loaded it, or else the error of the configuration or the
-failure of the last fleet start, in the signal color.
+since the fleet loaded it, followed by the key hint `F: start` resp.
+`F: restart`, or else the error of the configuration or the failure of
+the last fleet start, in the signal color.
 
 Each card shows its state besides its name (in the terminal board,
 except `running`):
@@ -577,8 +577,9 @@ file untouched. Like the chats, it requires the authentication of the
 service (see `ase-service`(1)). A change applies at the next start of
 the fleet.
 
-The button `start fleet` resp. `restart fleet` in the line `fleet:` (or
-`F`) starts the fleet with the configuration file, resp. restarts the
+The key `F` (in the web board also the button `start fleet` resp.
+`restart fleet` in the line `fleet:`) starts the fleet with the
+configuration file, resp. restarts the
 running one, after a confirmation naming the busy agents of a restart. A
 start waits until the fleet is ready and shows the error of a failure,
 while a restart, which can take long, is run in the background and
@@ -586,7 +587,8 @@ followed in the line `fleet:`, which shows `restarting` meanwhile, where
 every further start or restart is refused. The failure of the last start
 or restart stays in the line in the signal color until the next one
 succeeds. An invalid configuration is refused at once with its error
-(the button is muted), and so are a restart of a fleet run with another
+(in the web board, the button is muted), and so are a restart of a
+fleet run with another
 configuration file and a configuration running the fleet in the
 foreground. Like the chats, it requires the authentication of the
 service (see `ase-service`(1)).
@@ -674,8 +676,9 @@ without giving it the keys, and leaving the view suspends it.
 
 The following keys are supported by the terminal board (and, unless
 noted otherwise, equally by the web board). The keys `D`, `E`, `N`,
-`R`, `T`, `A`, `M`, `C`, `V`, and `X` are also accepted as `Shift` with
-the lower-case letter under the kitty keyboard protocol. Both boards
+`R`, `T`, `A`, `M`, `C`, `F`, `V`, and `X` are also accepted as
+`Shift` with the lower-case letter under the kitty keyboard protocol.
+Both boards
 notice each performed and each cancelled action in their status line
 (resp. the task dialog), until the next key, resp. for 5 seconds. While a
 popup (or the busy popup) is open, it takes all keys, also `Alt`+`Y`,
@@ -783,7 +786,7 @@ except `Ctrl`+`C`, which quits the terminal board in any case.
   section.
   See **Fleet in the Agent Logs View**.
 - `F`: Start the fleet, resp. restart the running fleet, after a
-  confirmation (web board only). See **Fleet in the Agent Logs View**.
+  confirmation. See **Fleet in the Agent Logs View**.
 - `d`: Toggle the detail view between the log and the definition of the
   selected agent (web board only). See **Fleet in the Agent Logs View**.
 - `Tab`: Select the next source of the definition, around, while it is
@@ -903,8 +906,7 @@ except `Ctrl`+`C`, which quits the terminal board in any case.
 
 ### Deletion Confirmation
 
-- `y`: Delete the task (resp. start or restart the fleet, in the web
-  board).
+- `y`: Delete the task (resp. start or restart the fleet).
 - `n`, `ESC`: Cancel (also a click outside of the popup).
 - `←`/`→`, `Tab`: Switch between the `delete` (resp. `start` or
   `restart`) and `cancel` buttons.

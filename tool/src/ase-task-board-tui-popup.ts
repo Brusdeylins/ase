@@ -412,14 +412,14 @@ export const refSegs = (pred: string[], succ: string[], tint: (id: string) => st
     return segs
 }
 
-/*  the texts of the confirmation popup of a task deletion, resp. of restoring the draft of a task
-    plan: its question (around the task id), its two buttons, and its key hints  */
-const confirmTexts = (kind: Confirm["kind"]) => kind === "delete" ? {
-    before: "Delete task ", after: "?", yes: " delete ", no: " cancel ",
-    hint:   "y: delete · n/ESC: cancel · ←/→/⇥: select · ⏎/SPACE: press"
-} : {
+/*  the texts of the confirmation popup of a task deletion, of restoring the draft of a task plan,
+    resp. of a fleet start: its question (around the task id), its two buttons, and its key hints  */
+const confirmTexts = (kind: Confirm["kind"]) => kind === "draft" ? {
     before: "Restore unsaved draft of ", after: "?", yes: " restore ", no: " discard ",
     hint:   "y: restore · n: discard · ESC: cancel · ←/→/⇥: select · ⏎/SPACE: press"
+} : {
+    before: kind === "delete" ? "Delete task " : kind === "start" ? "Start fleet" : "Restart fleet", after: "?", yes: ` ${kind} `, no: " cancel ",
+    hint:   `y: ${kind} · n/ESC: cancel · ←/→/⇥: select · ⏎/SPACE: press`
 }
 
 /*  the geometry of the confirmation popup: a small box, centered on the screen, and its inverse
@@ -445,20 +445,20 @@ export const renderConfirm = (confirm: Confirm, columns: number, rows: number) =
     const blank  = (key: string) => h(Text, { key }, " ".repeat(innerW))
 
     /*  the centered question, with the task id rendered inverse with one extra space on each side
-        (resp. for the draft of a new task, the words "a new task")  */
+        (resp. for the draft of a new task, the words "a new task"), and the note below (if any)  */
+    const center = (text: string) => (" ".repeat(Math.floor((innerW - text.length) / 2)) + text).padEnd(innerW)
     const before = confirm.kind === "draft" && confirm.id === "" ? text.before + "a new task" : text.before
-    const tid    = confirm.kind === "draft" && confirm.id === "" ? "" :
+    const tid    = confirm.id === "" ? "" :
         ` ${sanitize(confirm.id)} `.slice(0, Math.max(0, innerW - before.length - 1))
     const qlen   = before.length + tid.length + text.after.length
     const qpad   = Math.max(0, Math.floor((innerW - qlen) / 2))
-    const hint   = text.hint.slice(0, innerW)
-    const keys   = (" ".repeat(Math.floor((innerW - hint.length) / 2)) + hint).padEnd(innerW)
+    const keys   = center(text.hint.slice(0, innerW))
     return h(Box, { key: "confirm", top, left, width, height, ...cx("popup", "border-signal") },
         h(Text, cx("normal", "bold"),
             " ".repeat(qpad) + before,
             h(Text, cx("inverse"), tid),
             text.after.padEnd(Math.max(0, innerW - qpad - qlen + text.after.length))),
-        blank("blank-above"),
+        h(Text, {}, center(sanitize(confirm.note ?? "").slice(0, innerW))),
         h(Text, {},
             " ".repeat(pad),
             h(Text, cx("button", confirm.yes && "button-active"), text.yes),
