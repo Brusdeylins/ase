@@ -22,10 +22,12 @@ import { palette, cx, pulseFrames }           from "./ase-task-board-tui-style.j
 /*  the agents view of the terminal board: its layout helpers, its state hook, and its rendering  */
 
 /*  the width of the master list (incl. its frame) and the height of an agent card of the agents view,
-    and the height of its panes with the process and accounting of the selected agent (incl. their frames)  */
+    the height of its panes with the process and accounting of the selected agent (incl. their frames),
+    and the least number of lines of its detail view, which its pane of the fleet section leaves  */
 const AGENT_W = 36
 const AGENT_H = 6
 export const AGENT_INFO_H = 6
+const LOG_MIN = 5
 
 /*  the inner width of the detail view of the agents view on a screen width (without the side paddings
     of the screen, the frame and its left padding, the master list, the gap between the master list
@@ -74,6 +76,64 @@ export const agentCards = (agents: AgentPresence[], fleet: FleetView | null): Ag
 const cardMode = (card: AgentCard): string => {
     const mode = card.agent?.mode ?? card.entry?.mode ?? ""
     return mode !== "" ? clean(mode) : card.entry?.code === true ? "in code" : "none"
+}
+
+/*  the notes on the states of the cards (shown behind the state of the selected agent in its pane
+    of the fleet section)  */
+const agentStates: Record<AgentState, string> = {
+    running:    "",
+    restarting: "restarts after its exit",
+    configured: "starts at the next fleet start",
+    stopping:   "stops at the next fleet restart",
+    inactive:   "not started by the fleet"
+}
+
+/*  the lines of the pane with the section of the selected agent card in the fleet configuration on
+    a width (once the configuration exists), each as segments of its texts (the names of the fields,
+    their values, the argument hints of skills, and errors in signal color): the kind, mode, section
+    (with the note on its state), parallelism, and model, and the parameters, side by side on at
+    most three lines, below them the prompt and the follow-up prompt with their skills and
+    arguments (each followed by the argument hint of its skill, resp. that it is not found) on a
+    single line, and the error of the agent on a single line, where a definition in code (not
+    resolved by the board) is noted instead of the model, parameters, and prompts  */
+type SectionSeg = { text: string, tone: "name" | "value" | "hint" | "bad" }
+export const sectionLines = (card: AgentCard | undefined, fleet: FleetView | null, width: number): SectionSeg[][] => {
+    if (card === undefined || fleet?.exists !== true)
+        return []
+    const entry  = card.entry
+    const note   = agentStates[card.state] !== "" ? ` (${agentStates[card.state]})` : ""
+    const fields = [
+        { name: "kind:", text: card.kind },
+        { name: "mode:", text: cardMode(card) },
+        { name: "section:", text: entry === null || entry.section === "none" ? "not configured" : entry.section + note },
+        ...(entry === null ? [] : [ { name: "parallel:", text: entry.parallel !== "" ? entry.parallel : "default" } ]),
+        ...(entry === null || entry.code ? [] : [
+            { name: "model:", text: entry.model !== "" ? entry.model : "default" },
+            ...entry.params.map((p) => ({ name: `${p.name}:`, text: p.value })) ])
+    ]
+    const rows = [ [] ] as SectionSeg[][]
+    let   used = 0
+    for (const f of fields) {
+        const w = f.name.length + 1 + clean(f.text).length
+        if (used > 0 && used + 3 + w > width) {
+            rows.push([])
+            used = 0
+        }
+        rows[rows.length - 1].push({ text: used > 0 ? "   " : "", tone: "name" }, { text: `${f.name} `, tone: "name" }, { text: clean(f.text), tone: "value" })
+        used += (used > 0 ? 3 : 0) + w
+    }
+    rows.length = Math.min(rows.length, 3)
+    if (entry?.code === true)
+        rows.push([ { text: "definition: ", tone: "name" }, { text: "in code, checked at the fleet start", tone: "value" } ])
+    else if (entry !== null && entry.prompts.length > 0)
+        rows.push(entry.prompts.flatMap((p, i): SectionSeg[] => [
+            { text: `${i > 0 ? "   " : ""}${p.name}: `, tone: "name" },
+            { text: clean(`${p.skill !== "" ? `${p.skill} ` : ""}${p.args}`), tone: "value" },
+            ...(p.hint === null ? [ { text: "  skill not found", tone: "bad" as const } ] :
+                p.hint !== "" ? [ { text: `  ${clean(p.hint)}`, tone: "hint" as const } ] : []) ]))
+    for (const line of clampLines(clean(entry?.error ?? ""), Math.max(1, width - 7), 1))
+        rows.push([ { text: "error: ", tone: "name" }, { text: line, tone: "bad" } ])
+    return rows
 }
 
 /*  the pane with the operation of the selected agent card of the agents view on a screen width: its
@@ -168,7 +228,13 @@ export const useAgentsView = (ctx: {
     const agent     = card?.agent ?? undefined
     const agentOp   = React.useMemo(() => agentOpLines(card, columns), [ card, columns ])
     const logLines  = React.useMemo(() => agent !== undefined ? agentLogLines(agent, agentLogWidth(columns)) : [], [ agent, columns ])
-    const logH      = Math.max(1, boardH - agentOpHeight(agentOp) - AGENT_INFO_H - 2)
+
+    /*  the pane of the fleet section gets the lines the detail view can spare (its frame and at least
+        LOG_MIN lines of its own remain), cut from the bottom, else none, so all panes fit the board  */
+    const room      = boardH - agentOpHeight(agentOp) - AGENT_INFO_H - 2
+    const wanted    = React.useMemo(() => sectionLines(card, fleet, agentLogWidth(columns) + 1), [ card, fleet, columns ])
+    const section   = wanted.slice(0, Math.max(0, room - LOG_MIN - 2))
+    const logH      = Math.max(1, room - (section.length > 0 ? section.length + 2 : 0))
     const logMax    = Math.max(0, logLines.length - logH)
     const def       = useAgentDefinition(client, view, fleet, card?.name, Math.max(1, logH - 2))
     let   logFirst  = logMax
@@ -223,7 +289,7 @@ export const useAgentsView = (ctx: {
         setLogScroll(null)
         def.reset()
     }
-    return { cards, agentIdx, card, agent, agentOp, logLines, logH, logFirst, logMax, def, selectAgent, scrollLog, focusAgent }
+    return { cards, agentIdx, card, agent, agentOp, section, logLines, logH, logFirst, logMax, def, selectAgent, scrollLog, focusAgent }
 }
 
 /*  the confirmation of a start of the fleet, resp. of a restart of the running fleet (naming its
@@ -306,7 +372,7 @@ const renderFleet = (fleet: FleetView, dim: boolean, width: number, spare: numbe
     the selected agent, scrolled to the bottom unless scrolled up, and with the scroll position
     overlaid onto its frame  */
 export const renderAgents = (ctx: BoardCtx) => {
-    const { agents, fleet, entry, cards: list, agentIdx, card: selected, agent, agentOp, logLines, logH, logFirst, logMax, def, boardH, dim, mouse, pulse, now, beatOf, agentRef } = ctx
+    const { agents, fleet, entry, cards: list, agentIdx, card: selected, agent, agentOp, section, logLines, logH, logFirst, logMax, def, boardH, dim, mouse, pulse, now, beatOf, agentRef } = ctx
 
     /*  the status of the fleet (once its configuration exists)  */
     const status = fleet?.exists === true ? renderFleet(fleet, dim, AGENT_W - 4, boardH - 2 - AGENT_H - 1) : null
@@ -409,6 +475,9 @@ export const renderAgents = (ctx: BoardCtx) => {
                 agentOp.title !== "" ? h(Text, cx("bold"), agentOp.title) :
                     agentOp.desc.length === 0 ? h(Text, cx("dim"), "(no operation title and description)") : ""),
             ...agentOp.desc.map((line, i) => h(Text, { key: `desc-${i}`, ...cx("normal", "truncate", dim && "dimmed") }, line)) ], true))
+    const config = h(Box, { key: "config", height: section.length + 2, flexShrink: 0 },
+        pane("section", "Fleet Section", section.map((segs, i) => h(Text, { key: `section-${i}`, ...cx("normal", "truncate", dim && "dimmed") },
+            ...segs.map((seg, k) => h(Text, { key: k, ...cx(seg.tone === "value" ? "bold" : seg.tone === "name" ? "normal" : seg.tone === "hint" ? "dim" : "signal") }, seg.text)))), true))
     const info   = h(Box, { key: "info", height: AGENT_INFO_H, flexShrink: 0 },
         pane("process", "Process", of((a) => [
             field("host:",              clean(a.host), 6),
@@ -455,7 +524,7 @@ export const renderAgents = (ctx: BoardCtx) => {
         h(Box, { paddingLeft: 1, ...cx("grow", "column", "frame", "border-dim", dim && "border-dimmed") }, ...rows),
         frameTitle(false, h(Text, cx(!def.shown && "bold"), "Recent Log Entries"), " │ ", h(Text, cx(def.shown && "bold"), "Definition")),
         ...(pos !== null ? [ h(Box, { key: "pos", position: "absolute", bottom: 0, right: 2 }, h(Text, cx("dim", dim && "dimmed"), pos)) ] : []))
-    const detail = h(Box, { key: "detail", flexGrow: 1, height: boardH, marginLeft: 1, flexDirection: "column" }, op, info, log)
+    const detail = h(Box, { key: "detail", flexGrow: 1, height: boardH, marginLeft: 1, flexDirection: "column" }, op, ...(section.length > 0 ? [ config ] : []), info, log)
     return [
         h(Box, { key: "agents", height: boardH, paddingX: 1 }, master, detail),
         h(Box, { key: "info", ...cx("bar") },

@@ -511,8 +511,6 @@ shown agents), and re-established.
 
 ### Fleet in the Agent Logs View
 
-The terminal board lacks the pane `Fleet Section`.
-
 The agent logs view also lists the agents of the fleet configuration
 `.ase/fleet.yaml` of the project (see `ase-agent-fleet`(1)), without an
 agent relay and while the fleet does not run, and follows the changes of
@@ -565,6 +563,11 @@ configuration (`in code` for a definition in a TypeScript or JavaScript
 file, which the board does not run). The pane `Operation` shows its
 resolved title and description, while `Process`, `Accounting`, and the
 detail view show `not running`.
+
+In the terminal board, the pane `Fleet Section` shows its fields side
+by side on at most three lines, its prompts on one line, and the error
+on one line, and is cut (or omitted) if the detail view would get too
+small.
 
 The key `a` for the selected agent (in the web board also the button
 `activate` resp. `deactivate` in the head of each card) activates resp.
