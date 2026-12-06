@@ -10,6 +10,7 @@ import { Box, Text }                          from "ink"
 import { clampLines, agentLabel, agentUser, agentUptime, agentUsage, agentDuration, viewCycleHint } from "./ase-task-board-core.js"
 import type { AgentsState }                   from "./ase-task-board-core.js"
 import type { AgentPresence }                 from "./ase-agent-relay-core.js"
+import type { FleetView }                     from "./ase-agent-fleet-core.js"
 import { h, clean, keysHint }                 from "./ase-task-board-tui-view.js"
 import { agentLogLines, agentLogKey }         from "./ase-task-board-tui-popup.js"
 import type { BoardCtx }                      from "./ase-task-board-tui-state.js"
@@ -108,8 +109,35 @@ export const useAgentsView = (agents: AgentsState | null, columns: number, board
     return { agentList, agentIdx, agent, agentOp, logLines, logH, logFirst, logMax, selectAgent, scrollLog, focusAgent }
 }
 
-/*  render the agents view: on the left the framed master list "agents" of the agents as vertically
-    aligned cards (name and state, kind and mode of operation, and the ids of the tasks it is
+/*  render the status of the fleet above the cards of the master list of the agents view (on a
+    width) and tell its height: its line with whether the fleet runs (or restarts) and how many of
+    its configured agents are active (without the count for an invalid configuration, and without
+    "active" if it does not fit), below it the error of its configuration or the failure of its last
+    start (in signal color, on at most two lines), else whether the configuration changed since
+    the fleet loaded it, and a blank line, cut from the bottom to the <spare> lines the cards
+    leave (none if they leave none)  */
+const renderFleet = (fleet: FleetView, dim: boolean, width: number, spare: number) => {
+    const bold   = (text: string) => h(Text, cx("bold"), text)
+    const active = fleet.agents.filter((a) => a.section === "active").length
+    const total  = fleet.agents.filter((a) => a.section !== "none").length
+    const state  = fleet.restarting ? "restarting" : fleet.running ? "running" : "not running"
+    const long   = `fleet: ${state} · ${active}/${total} active`.length > width
+    const note   = fleet.error ?? fleet.failure
+    const rows   = note !== null ? clampLines(clean(note), width, 2) : [ fleet.changed ? "fleet.yaml changed" : " " ]
+    const lines  = [
+        h(Text, { key: "fleet", ...cx("normal", "truncate", dim && "dimmed") }, "fleet: ", bold(state),
+            ...(fleet.error !== null ? [] : [ " · ", bold(String(active)), "/", bold(String(total)), long ? "" : " active" ])),
+        ...rows.map((line, i) => h(Text, { key: i, ...cx(note !== null ? "signal" : "normal", "truncate", dim && "dimmed") }, line)),
+        h(Text, { key: "gap" }, " ")
+    ].slice(0, Math.max(0, spare))
+    return {
+        height: lines.length,
+        node:   h(Box, { key: "fleet", flexShrink: 0, flexDirection: "column" }, ...lines)
+    }
+}
+
+/*  render the agents view: on the left the framed master list "agents" with the status of the fleet and
+    the agents as vertically aligned cards (name and state, kind and mode of operation, and the ids of the tasks it is
     busy with, inversely with the task icon, else "none (waiting)"), scrolled to keep the selected agent visible, and on
     the right (taking the remaining width) the framed pane of the operation of the selected agent (its
     name inversely with the agent icon, its title in bold, and its description), below it two equally wide framed panes of the selected agent
@@ -119,9 +147,13 @@ export const useAgentsView = (agents: AgentsState | null, columns: number, board
     the selected agent, scrolled to the bottom unless scrolled up, and with the scroll position
     overlaid onto its frame  */
 export const renderAgents = (ctx: BoardCtx) => {
-    const { agents, agentList, agentIdx, agent, agentOp, logLines, logH, logFirst, logMax, boardH, dim, mouse, pulse, now, beatOf, agentRef } = ctx
+    const { agents, fleet, agentList, agentIdx, agent, agentOp, logLines, logH, logFirst, logMax, boardH, dim, mouse, pulse, now, beatOf, agentRef } = ctx
+
+    /*  the status of the fleet (once its configuration exists)  */
+    const status = fleet?.exists === true ? renderFleet(fleet, dim, AGENT_W - 4, boardH - 2 - AGENT_H - 1) : null
+
     /*  the visible agent cards, where a line is reserved for the indicator of the hidden ones (like in the lanes)  */
-    const room  = boardH - 2
+    const room  = boardH - 2 - (status?.height ?? 0)
     const all   = Math.max(1, Math.floor(room / AGENT_H))
     const fit   = agentList.length > all ? Math.max(1, Math.floor((room - 1) / AGENT_H)) : all
     const first = Math.max(0, Math.min(agentIdx - fit + 1, agentList.length - fit))
@@ -175,6 +207,7 @@ export const renderAgents = (ctx: BoardCtx) => {
     ]
     const master = h(Box, { key: "master", width: AGENT_W, height: boardH, flexShrink: 0 },
         h(Box, { paddingX: 1, ...cx("grow", "column", "frame", "border-dim", dim && "border-dimmed") },
+            ...(status !== null ? [ status.node ] : []),
             ...(cards.length > 0 ? cards : [ h(Text, { key: "empty", ...cx("dim", dim && "dimmed") }, empty) ]),
 
             /*  the centered indicator of the hidden agent cards, pushed to the bottom by a growing spacer  */

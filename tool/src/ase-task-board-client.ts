@@ -18,6 +18,7 @@ import { appendLines }                      from "./ase-agent-relay-core.js"
 import type { AgentPresence, AgentLine }    from "./ase-agent-relay-core.js"
 import type { ChatVoiceKey }                from "./ase-chat-buttons.js"
 import type { ChatVoiceMode }               from "./ase-chat-dictation.js"
+import type { FleetView }                   from "./ase-agent-fleet-core.js"
 
 /*  the timeout of a request (generous, as e.g. the statistics load all plans of a remote
     task store), and the minimum and maximum delay of the reconnection of the event stream
@@ -44,12 +45,14 @@ export type BoardChats = { enabled: boolean, names: string[] }
 /*  the handlers of the event stream of the service: a change of the task store (resp. a
     reconnection, as changes may have been missed meanwhile), the kind and connection state
     of the task store, the agents passed by the agent relay (null without an agent relay), the
-    board chats, and the connection state of the event stream itself  */
+    board chats, the state of the fleet configuration, and the connection state of the event
+    stream itself  */
 export type BoardEvents = {
     change: () => void
     store:  (state: StoreState) => void
     agents: (state: AgentsState | null) => void
     chats:  (state: BoardChats) => void
+    fleet:  (view: FleetView) => void
     online: (online: boolean) => void
 }
 
@@ -351,6 +354,8 @@ export class BoardClient {
                 logs = new Map([ ...logs ].filter(([ id ]) => present.has(id)))
                 agents()
             }
+            else if (event === "fleet")
+                on.fleet(JSON.parse(data) as FleetView)
             else if (event === "logs") {
                 const delta = JSON.parse(data) as Record<string, { reset: boolean, lines: AgentLine[] }>
                 for (const [ id, { reset, lines } ] of Object.entries(delta))
