@@ -270,6 +270,12 @@ export class BoardClient {
         return decodeURIComponent(m[1])
     }
 
+    /*  activate resp. deactivate the agent of the section <name> of the fleet configuration (by
+        commenting out resp. uncommenting its section), which the service refuses unless it authenticates  */
+    async fleetAgent (name: string, active: boolean): Promise<void> {
+        await this.data("POST", `/api/fleet/agent/${encodeURIComponent(name)}`, { active })
+    }
+
     /*  subscribe to the event stream of the service, re-opening it after a connection loss
         (re-resolving the service, as it may have been restarted), and assembling the agents
         out of their pushed presence and their pushed processing log lines; returns a function

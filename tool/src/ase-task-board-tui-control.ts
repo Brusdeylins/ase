@@ -1006,7 +1006,7 @@ const handleTaskKey = (ctx: BoardCtx, input: string, key: Key, target: string): 
 /*  handle a key press within the agents view, the statistics view, the agent graph, or the chats view  */
 const handleViewKey = (ctx: BoardCtx, input: string, key: Key): void => {
     const {
-        view, toggleFlag, selectAgent, scrollLog, logH, stepRange, flowSel, setFlowSel, flowPlaces, scrollFlow, viewH,
+        view, toggleFlag, selectAgent, scrollLog, logH, entry, setAgentActive, stepRange, flowSel, setFlowSel, flowPlaces, scrollFlow, viewH,
         selectBoardChat, toggleBoardChat, focusBoardChat, startNewChat
     } = ctx
     if (view === "chats") {
@@ -1024,12 +1024,15 @@ const handleViewKey = (ctx: BoardCtx, input: string, key: Key): void => {
             toggleFlag("keys")
     }
     else if (view === "agents") {
-        /*  the arrows select an agent of the master list, while Shift with the arrows,
-            PgUp/PgDn, and Home/End scroll the log of the detail view  */
+        /*  the arrows select an agent of the master list, "a" activates resp. deactivates its agent
+            (if configured), while Shift with the arrows, PgUp/PgDn, and Home/End scroll the log of
+            the detail view  */
         if ((key.upArrow || key.downArrow) && key.shift)
             scrollLog(key.upArrow ? -1 : 1)
         else if (key.upArrow || key.downArrow)
             selectAgent(key.upArrow ? -1 : 1)
+        else if (input === "a" && !key.shift && entry !== null)
+            setAgentActive(entry.name, entry.section !== "active")
         else if (key.pageUp || key.pageDown)
             scrollLog((key.pageUp ? -1 : 1) * Math.max(1, logH - 1))
         else if (key.home || key.end)

@@ -32,7 +32,7 @@ import {
     useBusy, useHitBoxes, boxAt, placesOf, useBeats, usePromptActions, useEditorActions,
     useDialogContent
 }                                             from "./ase-task-board-tui-hooks.js"
-import { useAgentsView }                      from "./ase-task-board-tui-agents.js"
+import { useAgentsView, fleetActions }        from "./ase-task-board-tui-agents.js"
 import { useTermPanes, paneLayout, windowLayout, dialogWidth, chatsLayout, chatsList } from "./ase-task-board-tui-term.js"
 import type { TermArea, TermSize, ChatTarget } from "./ase-task-board-tui-term.js"
 
@@ -755,6 +755,11 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
     const { cards, agentIdx, card, agent, agentOp, logLines, logH, logFirst, logMax, selectAgent, scrollLog, focusAgent } =
         useAgentsView(agents, fleet, columns, boardH)
 
+    /*  the fleet section of the selected agent card if the fleet configuration is valid, and the
+        actions on the fleet  */
+    const entry = fleet?.exists === true && fleet.error === null ? card?.entry ?? null : null
+    const { setAgentActive } = fleetActions({ client, setNotice, track })
+
     /*  the tabs of the read dialog, the lines of its selected tab (clamped to
         the existing tabs, and wrapped to the text width of its plan), and the maximum
         scroll offset of these lines  */
@@ -889,7 +894,7 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
         places, graphTitles, boardH, dialogW, dialogBodyH, tabLabels, dialogSel, dialogLines, dialogScroll, dialogDiff, clearDiff,
         panes, geo, areas, inDialog, cursor,
         transferCard, transferList, fit, viewH, viewW, x, y, nodes, dim, pulse, now, beatOf, online, store, busy, busyTick,
-        agents, fleet, working, cycleView, cycleHint, viewMenu, setViewMenu, viewMenuViews, cards, agentIdx, card, agent, agentOp, logLines, logH, logFirst, logMax, selectAgent, scrollLog, stats, range, setRange, stepRange,
+        agents, fleet, entry, setAgentActive, working, cycleView, cycleHint, viewMenu, setViewMenu, viewMenuViews, cards, agentIdx, card, agent, agentOp, logLines, logH, logFirst, logMax, selectAgent, scrollLog, stats, range, setRange, stepRange,
         flow, flowLayout, flowSel, setFlowSel, flowPlaces, focusAgent, scrollFlow,
         toggle, toggleFlag, setHeights, startEdit, startChat, startPrompt, startRequest, cancelPrompt, submitPrompt, remove, transferTo,
         startAssign, assignTo, drop,

@@ -9,11 +9,13 @@ import { Box, Text }                          from "ink"
 
 import { clampLines, agentLabel, agentUser, agentUptime, agentUsage, agentDuration } from "./ase-task-board-core.js"
 import type { AgentsState }                   from "./ase-task-board-core.js"
+import type { BoardClient }                   from "./ase-task-board-client.js"
 import type { AgentPresence }                 from "./ase-agent-relay-core.js"
 import type { FleetView, FleetAgent }         from "./ase-agent-fleet-core.js"
 import { h, clean, keysHint }                 from "./ase-task-board-tui-view.js"
 import { agentLogLines, agentLogKey }         from "./ase-task-board-tui-popup.js"
 import type { BoardCtx }                      from "./ase-task-board-tui-state.js"
+import type { useBusy }                       from "./ase-task-board-tui-hooks.js"
 import { palette, cx, pulseFrames }           from "./ase-task-board-tui-style.js"
 
 /*  the agents view of the terminal board: its layout helpers, its state hook, and its rendering  */
@@ -157,6 +159,26 @@ export const useAgentsView = (agents: AgentsState | null, fleet: FleetView | nul
     return { cards, agentIdx, card, agent, agentOp, logLines, logH, logFirst, logMax, selectAgent, scrollLog, focusAgent }
 }
 
+/*  the actions of the fleet in the agents view: activate resp. deactivate the agent <name> in the
+    fleet configuration (the service then pushes the changed fleet), noting that it applies at the
+    next fleet start  */
+export const fleetActions = (ctx: {
+    client:    BoardClient
+    setNotice: (notice: string | null) => void
+    track:     ReturnType<typeof useBusy>["track"]
+}) => {
+    const { client, setNotice, track } = ctx
+    const setAgentActive = (name: string, active: boolean): void => {
+        track({ text: `saving fleet section of agent "${name}"` }, client.fleetAgent(name, active)).then(() => {
+            setNotice(`agent "${name}" ${active ? "activated (starts at the next fleet start)" :
+                "deactivated (not started at the next fleet start)"}`)
+        }).catch((err: unknown) => {
+            setNotice(`${active ? "activating" : "deactivating"} agent "${name}" failed: ${err instanceof Error ? err.message : String(err)}`)
+        })
+    }
+    return { setAgentActive }
+}
+
 /*  render the status of the fleet above the cards of the master list of the agents view (on a
     width) and tell its height: its line with whether the fleet runs (or restarts) and how many of
     its configured agents are active (without the count for an invalid configuration, and without
@@ -195,7 +217,7 @@ const renderFleet = (fleet: FleetView, dim: boolean, width: number, spare: numbe
     the selected agent, scrolled to the bottom unless scrolled up, and with the scroll position
     overlaid onto its frame  */
 export const renderAgents = (ctx: BoardCtx) => {
-    const { agents, fleet, cards: list, agentIdx, card: selected, agent, agentOp, logLines, logH, logFirst, logMax, boardH, dim, mouse, pulse, now, beatOf, agentRef } = ctx
+    const { agents, fleet, entry, cards: list, agentIdx, card: selected, agent, agentOp, logLines, logH, logFirst, logMax, boardH, dim, mouse, pulse, now, beatOf, agentRef } = ctx
 
     /*  the status of the fleet (once its configuration exists)  */
     const status = fleet?.exists === true ? renderFleet(fleet, dim, AGENT_W - 4, boardH - 2 - AGENT_H - 1) : null
@@ -332,7 +354,9 @@ export const renderAgents = (ctx: BoardCtx) => {
                     " · operation: ", h(Text, { key: "op", ...cx("bold") }, agentOp.title) ] : []) ]))),
         h(Box, { key: "keys1", ...cx("bar") },
             h(Text, cx("hint", dim && "dimmed"),
-                "↑/↓/Left-Click: select agent · ⇈/⇊/⇱/⇲: page/top/bottom agent log · ⇧↑/⇧↓/Mouse-Wheel: scroll agent log")),
+                "↑/↓/Left-Click: select agent · " +
+                (entry !== null ? `a: ${entry.section === "active" ? "deactivate" : "activate"} agent · ` : "") +
+                "⇈/⇊/⇱/⇲: page/top/bottom agent log · ⇧↑/⇧↓/Mouse-Wheel: scroll agent log")),
         h(Box, { key: "keys2", ...cx("bar") },
             h(Text, cx("hint", dim && "dimmed"),
                 `v/V: ${ctx.cycleHint("agents")} · M: ${mouse ? "disable" : "enable"} mouse · ?: hide key hints · q: quit`))

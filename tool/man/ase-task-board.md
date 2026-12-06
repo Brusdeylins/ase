@@ -511,8 +511,8 @@ shown agents), and re-established.
 
 ### Fleet in the Agent Logs View
 
-The terminal board lacks the pane `Fleet Section`, the activation of
-agents, the start of the fleet, and the definition.
+The terminal board lacks the pane `Fleet Section`, the start of the
+fleet, and the definition.
 
 The agent logs view also lists the agents of the fleet configuration
 `.ase/fleet.yaml` of the project (see `ase-agent-fleet`(1)), without an
@@ -566,8 +566,9 @@ file, which the board does not run). The pane `Operation` shows its
 resolved title and description, while `Process`, `Accounting`, and the
 detail view show `not running`.
 
-The button `activate` resp. `deactivate` in the head of each card (or
-`a` for the selected agent) activates resp. deactivates the agent: the
+The key `a` for the selected agent (in the web board also the button
+`activate` resp. `deactivate` in the head of each card) activates resp.
+deactivates the agent: the
 board comments out its section in the configuration file resp.
 uncomments its commented-out section (or adds a section for an agent
 kind not configured yet), keeping all comments, but only if the
@@ -778,8 +779,9 @@ except `Ctrl`+`C`, which quits the terminal board in any case.
 - `Home`/`End`: Scroll to the top/bottom of the log of the detail view
   (resp. its definition), where scrolling down to the bottom of the log
   follows it again.
-- `a`: Activate resp. deactivate the selected agent, if it has a section
-  (web board only). See **Fleet in the Agent Logs View**.
+- `a`: Activate resp. deactivate the selected agent, if it has a
+  section.
+  See **Fleet in the Agent Logs View**.
 - `F`: Start the fleet, resp. restart the running fleet, after a
   confirmation (web board only). See **Fleet in the Agent Logs View**.
 - `d`: Toggle the detail view between the log and the definition of the
