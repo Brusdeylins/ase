@@ -510,7 +510,9 @@ connection without any traffic for 15 to 30 seconds (e.g. after a
 network partition) is detected, reported as disconnected (dropping the
 shown agents), and re-established.
 
-### Fleet in the Agent Logs View (web board only)
+### Fleet in the Agent Logs View
+
+The terminal board shows only the line `fleet:` of the following.
 
 The agent logs view also lists the agents of the fleet configuration
 `.ase/fleet.yaml` of the project (see `ase-agent-fleet`(1)), without an
@@ -524,7 +526,15 @@ restarts), how many of its configured agents are active (e.g., `5 of 9
 agents active`), whether `fleet.yaml` was modified since the fleet
 loaded it (as a change applies at the next fleet start), and the error
 of the configuration, if invalid (then without the count), in the signal
-color. Each card shows its state besides its name:
+color.
+
+In the terminal board, the line `fleet:` (shown once the file exists)
+shows `5/9 active` (or just `5/9` if it does not fit) instead of `5 of 9
+agents active`, and, on the next line, whether `fleet.yaml` changed
+since the fleet loaded it, or else the error of the configuration or the
+failure of the last fleet start, in the signal color.
+
+Each card shows its state besides its name:
 
 - `running`: the agent runs.
 - `restarting`: the agent is a member of the running fleet, which

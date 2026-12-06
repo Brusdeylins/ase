@@ -13,6 +13,7 @@ import {
 }                                             from "./ase-task-board-core.js"
 import type { Board, Surface, SurfaceFlag, SurfaceList, SurfaceView, StoreState, AgentsState, ChatLayout } from "./ase-task-board-core.js"
 import type { BoardClient, BoardModel, BoardChats } from "./ase-task-board-client.js"
+import type { FleetView }                     from "./ase-agent-fleet-core.js"
 import { chatButtons }                        from "./ase-chat-buttons.js"
 import type * as TaskFormat                   from "./ase-task-format.js"
 import { filterBoard, dropStandalone }        from "./ase-task-board-filter.js"
@@ -130,6 +131,7 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
     const [ online,  setOnline  ] = React.useState(false)
     const [ store,   setStore   ] = React.useState<StoreState | null>(null)
     const [ relayed, setRelayed ] = React.useState<AgentsState | null | undefined>(undefined)
+    const [ fleet,   setFleet   ] = React.useState<FleetView | null>(null)
     const [ stats,   setStats   ] = React.useState<Stats | null>(null)
     const [ range,   setRange   ] = React.useState<StatsRange>("total")
     const [ grow,    setGrow    ] = React.useState(false)
@@ -230,7 +232,8 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
     /*  follow the events of the service: the changes of the task storage and of the lifecycle
         mode (re-fetching the board model in the background, i.e. without the busy popup, one at a
         time, coalescing the changes meanwhile), the kind and connection state of the task store,
-        and the agents passed by the agent relay (if any, else null, and undefined until known),
+        the agents passed by the agent relay (if any, else null, and undefined until known), and the
+        state of the fleet configuration (taken over as pushed, as it changes rarely),
         where the agents view and the agent graph fall back to the lanes view without an agent
         relay, and where, outside of them, a frame of the agents is taken over only if it
         visibly changes the agents there (and not on a mere heartbeat or on new processing log
@@ -278,6 +281,7 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
             store:  setStore,
             agents: agentsOf,
             chats:  setChats,
+            fleet:  setFleet,
             online: (up) => {
                 setOnline(up)
                 if (!up) {
@@ -881,7 +885,7 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
         places, graphTitles, boardH, dialogW, dialogBodyH, tabLabels, dialogSel, dialogLines, dialogScroll, dialogDiff, clearDiff,
         panes, geo, areas, inDialog, cursor,
         transferCard, transferList, fit, viewH, viewW, x, y, nodes, dim, pulse, now, beatOf, online, store, busy, busyTick,
-        agents, working, cycleView, viewMenu, setViewMenu, viewMenuViews, agentList, agentIdx, agent, agentOp, logLines, logH, logFirst, logMax, selectAgent, scrollLog, stats, range, setRange, stepRange,
+        agents, fleet, working, cycleView, viewMenu, setViewMenu, viewMenuViews, agentList, agentIdx, agent, agentOp, logLines, logH, logFirst, logMax, selectAgent, scrollLog, stats, range, setRange, stepRange,
         flow, flowLayout, flowSel, setFlowSel, flowPlaces, focusAgent, scrollFlow,
         toggle, toggleFlag, setHeights, startEdit, startChat, startPrompt, startRequest, cancelPrompt, submitPrompt, remove, transferTo,
         startAssign, assignTo, drop,
