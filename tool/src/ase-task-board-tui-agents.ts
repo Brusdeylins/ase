@@ -7,10 +7,10 @@
 import React                                  from "react"
 import { Box, Text }                          from "ink"
 
-import { clampLines, agentLabel, agentUser, agentUptime, agentUsage, agentDuration, viewCycleHint } from "./ase-task-board-core.js"
+import { clampLines, agentLabel, agentUser, agentUptime, agentUsage, agentDuration } from "./ase-task-board-core.js"
 import type { AgentsState }                   from "./ase-task-board-core.js"
 import type { AgentPresence }                 from "./ase-agent-relay-core.js"
-import type { FleetView }                     from "./ase-agent-fleet-core.js"
+import type { FleetView, FleetAgent }         from "./ase-agent-fleet-core.js"
 import { h, clean, keysHint }                 from "./ase-task-board-tui-view.js"
 import { agentLogLines, agentLogKey }         from "./ase-task-board-tui-popup.js"
 import type { BoardCtx }                      from "./ase-task-board-tui-state.js"
@@ -30,34 +30,82 @@ export const AGENT_INFO_H = 6
 export const agentLogWidth = (columns: number): number =>
     Math.max(10, columns - 2 - AGENT_W - 1 - 3 - 2)
 
-/*  the pane with the operation of the selected agent of the agents view on a screen width: its
-    name and title on its first line and its description, word-wrapped onto the inner width of the
+/*  the cards of the master list of the agents view: one per agent of the fleet configuration (with its
+    running agent, if any) and one per running agent not of the fleet (so agents of the same name on
+    other hosts or run standalone keep their cards), with the state of the card: running, restarting
+    (a member of the running fleet awaiting its restart), configured (to start at the next fleet
+    start), stopping (a member of the running fleet to stop at its next restart), or inactive, the
+    running and the configured ones first, then the stopping ones, and the inactive ones last (each
+    in the order of the configuration); the cards of a not yet existing configuration are none  */
+export type AgentState = "running" | "restarting" | "configured" | "stopping" | "inactive"
+export type AgentCard  = {
+    id: string, name: string, kind: string, state: AgentState, agent: AgentPresence | null, entry: FleetAgent | null
+}
+export const agentCards = (agents: AgentPresence[], fleet: FleetView | null): AgentCard[] => {
+    const entries = fleet?.exists === true ? fleet.agents : []
+    const members = fleet?.members ?? {}
+    const names   = new Set(entries.map((e) => e.name))
+
+    /*  whether a running agent is a member of the running fleet of this host (by its pid)  */
+    const local   = (a: AgentPresence) => a.host === fleet?.host && members[a.name] === a.pid
+    const cards   = [
+        ...entries.map((entry): AgentCard => {
+            const pid   = members[entry.name]
+            const agent = agents.find((a) => local(a) && a.name === entry.name) ?? null
+            const state = entry.section === "active" ?
+                (pid === undefined ? "configured" : pid === null ? "restarting" : "running") :
+                (pid === undefined ? "inactive" : "stopping")
+            return { id: agent?.id ?? `fleet:${entry.name}`, name: entry.name, kind: entry.kind, state, agent, entry }
+        }),
+        ...agents.filter((a) => !names.has(a.name) || !local(a)).map((agent): AgentCard => {
+            const state = local(agent) ? "stopping" : "running"
+            return { id: agent.id, name: agent.name, kind: agent.kind, state, agent, entry: null }
+        })
+    ]
+    const rank = (card: AgentCard) => card.state === "inactive" ? 2 : card.state === "stopping" ? 1 : 0
+    return cards.sort((a, b) => rank(a) - rank(b))
+}
+
+/*  the mode of an agent card (as announced by its running agent, else as resolved from its
+    configuration, "in code" for a definition in code, which the board does not resolve)  */
+const cardMode = (card: AgentCard): string => {
+    const mode = card.agent?.mode ?? card.entry?.mode ?? ""
+    return mode !== "" ? clean(mode) : card.entry?.code === true ? "in code" : "none"
+}
+
+/*  the pane with the operation of the selected agent card of the agents view on a screen width: its
+    name and title on its first line and its description (of its running agent, else as resolved
+    from the configuration), word-wrapped onto the inner width of the
     pane (the one of the detail view plus the scroll bar, minus the right padding) and clamped to at
     most six lines, and the height of this pane (incl. its frame)  */
 export type AgentOp = { name: string, title: string, desc: string[] }
-export const agentOpLines = (agent: AgentPresence | undefined, columns: number): AgentOp => ({
-    name:  clean(agent?.name ?? ""),
-    title: clean(agent?.title ?? ""),
-    desc:  clampLines(clean(agent?.description ?? ""), agentLogWidth(columns) + 1, 6)
-})
+export const agentOpLines = (card: AgentCard | undefined, columns: number): AgentOp => {
+    const op = card?.agent ?? card?.entry
+    return {
+        name:  clean(card?.name ?? ""),
+        title: clean(op?.title ?? ""),
+        desc:  clampLines(clean(op?.description ?? ""), agentLogWidth(columns) + 1, 6)
+    }
+}
 export const agentOpHeight = (op: AgentOp): number =>
     2 + 1 + op.desc.length
 
-/*  the state of the agents view: the agents of the master list, the selected one (followed by its id,
-    else, until explicitly selected again, the one at the index of the previously selected one),
-    the lines of its operation pane, and the lines of its recent processing log in the detail view (within its frame), scrolled
+/*  the state of the agents view: the agent cards of the master list, the selected one (followed by its id,
+    else, until explicitly selected again, the one at the index of the previously selected one) with
+    its running agent (if any), the lines of its operation pane, and the lines of the recent processing log of its agent in the detail view (within its frame), scrolled
     to the bottom unless explicitly scrolled up, where the scroll position is anchored to the
     processing log line at its top (as the oldest lines are dropped once the recent lines are
     complete), falling back to the top once this line was dropped, too  */
-export const useAgentsView = (agents: AgentsState | null, columns: number, boardH: number) => {
+export const useAgentsView = (agents: AgentsState | null, fleet: FleetView | null, columns: number, boardH: number) => {
     const [ agentSel,  setAgentSel  ] = React.useState("")
     const [ logScroll, setLogScroll ] = React.useState<{ key: string, offset: number } | null>(null)
-    const agentList = agents?.agents ?? []
-    const agentHit  = agentList.findIndex((a) => a.id === agentSel)
+    const cards     = React.useMemo(() => agentCards(agents?.agents ?? [], fleet), [ agents, fleet ])
+    const agentHit  = cards.findIndex((c) => c.id === agentSel)
     const agentLast = React.useRef(0)
-    const agentIdx  = agentHit >= 0 ? agentHit : Math.max(0, Math.min(agentLast.current, agentList.length - 1))
-    const agent     = agentList.at(agentIdx)
-    const agentOp   = React.useMemo(() => agentOpLines(agent, columns), [ agent, columns ])
+    const agentIdx  = agentHit >= 0 ? agentHit : Math.max(0, Math.min(agentLast.current, cards.length - 1))
+    const card      = cards.at(agentIdx)
+    const agent     = card?.agent ?? undefined
+    const agentOp   = React.useMemo(() => agentOpLines(card, columns), [ card, columns ])
     const logLines  = React.useMemo(() => agent !== undefined ? agentLogLines(agent, agentLogWidth(columns)) : [], [ agent, columns ])
     const logH      = Math.max(1, boardH - agentOpHeight(agentOp) - AGENT_INFO_H - 2)
     const logMax    = Math.max(0, logLines.length - logH)
@@ -73,17 +121,17 @@ export const useAgentsView = (agents: AgentsState | null, columns: number, board
     React.useEffect(() => {
         if (agentHit >= 0)
             agentLast.current = agentHit
-        else if (agentList.length > 0) {
-            setAgentSel(agentList[agentIdx].id)
+        else if (cards.length > 0) {
+            setAgentSel(cards[agentIdx].id)
             setLogScroll(null)
         }
-    }, [ agentHit, agentIdx, agentList ])
+    }, [ agentHit, agentIdx, cards ])
 
     /*  select another agent (relative to the selected one), following its log at the bottom  */
     const selectAgent = (delta: number): void => {
-        if (agentList.length === 0)
+        if (cards.length === 0)
             return
-        setAgentSel(agentList[Math.max(0, Math.min(agentList.length - 1, agentIdx + delta))].id)
+        setAgentSel(cards[Math.max(0, Math.min(cards.length - 1, agentIdx + delta))].id)
         setLogScroll(null)
     }
 
@@ -106,7 +154,7 @@ export const useAgentsView = (agents: AgentsState | null, columns: number, board
         setAgentSel(id)
         setLogScroll(null)
     }
-    return { agentList, agentIdx, agent, agentOp, logLines, logH, logFirst, logMax, selectAgent, scrollLog, focusAgent }
+    return { cards, agentIdx, card, agent, agentOp, logLines, logH, logFirst, logMax, selectAgent, scrollLog, focusAgent }
 }
 
 /*  render the status of the fleet above the cards of the master list of the agents view (on a
@@ -147,7 +195,7 @@ const renderFleet = (fleet: FleetView, dim: boolean, width: number, spare: numbe
     the selected agent, scrolled to the bottom unless scrolled up, and with the scroll position
     overlaid onto its frame  */
 export const renderAgents = (ctx: BoardCtx) => {
-    const { agents, fleet, agentList, agentIdx, agent, agentOp, logLines, logH, logFirst, logMax, boardH, dim, mouse, pulse, now, beatOf, agentRef } = ctx
+    const { agents, fleet, cards: list, agentIdx, card: selected, agent, agentOp, logLines, logH, logFirst, logMax, boardH, dim, mouse, pulse, now, beatOf, agentRef } = ctx
 
     /*  the status of the fleet (once its configuration exists)  */
     const status = fleet?.exists === true ? renderFleet(fleet, dim, AGENT_W - 4, boardH - 2 - AGENT_H - 1) : null
@@ -155,28 +203,31 @@ export const renderAgents = (ctx: BoardCtx) => {
     /*  the visible agent cards, where a line is reserved for the indicator of the hidden ones (like in the lanes)  */
     const room  = boardH - 2 - (status?.height ?? 0)
     const all   = Math.max(1, Math.floor(room / AGENT_H))
-    const fit   = agentList.length > all ? Math.max(1, Math.floor((room - 1) / AGENT_H)) : all
-    const first = Math.max(0, Math.min(agentIdx - fit + 1, agentList.length - fit))
+    const fit   = list.length > all ? Math.max(1, Math.floor((room - 1) / AGENT_H)) : all
+    const first = Math.max(0, Math.min(agentIdx - fit + 1, list.length - fit))
     const above = first
-    const below = Math.max(0, agentList.length - first - fit)
-    const empty = agents === null || !agents.connected ? "agent relay unreachable — reconnecting …" : "no agents running"
+    const below = Math.max(0, list.length - first - fit)
+    const empty = agents !== null && !agents.connected ? "agent relay unreachable — reconnecting …" : "no agents running"
+    const none  = selected !== undefined ? "not running" : empty
     const title = (text: string, accent = false) => h(Box, { key: "title", position: "absolute", top: 0, left: 0, width: "100%", justifyContent: "center" },
         h(Text, { ...cx(accent ? "accent" : "dim", dim && "dimmed"), wrap: "truncate" }, "[ ", h(Text, cx("bold"), text), " ]"))
 
     /*  the master list, where the top border of a card carries on its right side (like the
-        task cards of the active lanes) the pulse of a busy agent, resp. the circle of a waiting one,
-        and the top right corner inside the card carries the heart of the agent (filled for a
-        second after each received heartbeat, else empty)  */
+        task cards of the active lanes) the pulse of a busy agent, resp. the circle of a waiting
+        or not running one, and the top right corner inside the card carries its state (unless
+        running, once the fleet configuration exists, and dimmed for an inactive agent) and the
+        heart of its running agent (filled for a second after each received heartbeat, else empty)  */
     const cardW = AGENT_W - 4
-    const card  = (a: AgentPresence, n: number) => {
+    const card  = (c: AgentCard, n: number) => {
+        const a     = c.agent
         const on    = n === agentIdx && !dim
-        const tint  = on ? palette.signal : a.state === "busy" ? palette.accent : palette.normal
+        const tint  = on ? palette.signal : a?.state === "busy" ? palette.accent : c.state === "inactive" ? palette.dim : palette.normal
         const label = (text: string) => text.padEnd(6)
         const val   = (text: string) => h(Text, { bold: true }, text)
-        const mode  = typeof a.mode === "string" && a.mode !== "" ? clean(a.mode) : "none"
+        const state = fleet?.exists === true && c.state !== "running" ? c.state : ""
         const [ cl, cm, cr ] = on ? [ "┏", "━", "┓" ] : [ "┌", "─", "┐" ]
-        const mark  = a.state !== "busy" ? "○" : pulse >= 0 ? pulseFrames[pulse] : pulseFrames[0]
-        return h(Box, { key: a.id, ref: agentRef(a.id), width: cardW, height: AGENT_H, flexShrink: 0, flexDirection: "column" },
+        const mark  = a?.state !== "busy" ? "○" : pulse >= 0 ? pulseFrames[pulse] : pulseFrames[0]
+        return h(Box, { key: c.id, ref: agentRef(c.id), width: cardW, height: AGENT_H, flexShrink: 0, flexDirection: "column" },
             h(Text, { color: tint, dimColor: dim, wrap: "truncate" }, cl + cm.repeat(Math.max(0, cardW - 4)) + mark + cm + cr),
             h(Box, {
                 height: AGENT_H - 1, flexDirection: "column", paddingX: 1,
@@ -184,12 +235,13 @@ export const renderAgents = (ctx: BoardCtx) => {
             },
             h(Box, { flexDirection: "row" },
                 h(Box, { flexGrow: 1, flexShrink: 1 },
-                    h(Text, { wrap: "truncate" }, h(Text, { ...cx("badge"), color: tint, dimColor: dim }, ` ⚉ ${clean(a.name)} `))),
+                    h(Text, { wrap: "truncate" }, h(Text, { ...cx("badge"), color: tint, dimColor: dim }, ` ⚉ ${clean(c.name)} `))),
                 h(Box, { flexShrink: 0, marginLeft: 1 },
-                    h(Text, { color: tint, dimColor: dim }, beatOf(a.id) ? "♥" : "♡"))),
-            h(Text, { color: tint, dimColor: dim, wrap: "truncate" }, label("kind:"), val(clean(a.kind))),
-            h(Text, { color: tint, dimColor: dim, wrap: "truncate" }, label("mode:"), val(mode)),
-            h(Text, { color: tint, dimColor: dim, wrap: "truncate" }, label("task:"), ...(a.tasks.length === 0 ? [ val("none (waiting)") ] :
+                    h(Text, { color: tint, dimColor: dim }, [ state, ...(a !== null ? [ beatOf(a.id) ? "♥" : "♡" ] : []) ].join(" ").trim()))),
+            h(Text, { color: tint, dimColor: dim, wrap: "truncate" }, label("kind:"), val(clean(c.kind))),
+            h(Text, { color: tint, dimColor: dim, wrap: "truncate" }, label("mode:"), val(cardMode(c))),
+            h(Text, { color: tint, dimColor: dim, wrap: "truncate" }, label("task:"), ...(a === null || a.tasks.length === 0 ?
+                [ val(`none (${a !== null ? "waiting" : c.state})`) ] :
                 a.tasks.flatMap((id, k) => [ k > 0 ? " " : "", h(Text, { key: id, ...cx("badge"), color: tint, dimColor: dim }, ` ≡ ${clean(id)} `) ])))))
     }
 
@@ -199,10 +251,10 @@ export const renderAgents = (ctx: BoardCtx) => {
     const clip  = (n: number, cut: "top" | "bottom") => h(Box, {
         key: `part-${cut}`, height: part, flexShrink: 0, overflow: "hidden", flexDirection: "column",
         justifyContent: cut === "top" ? "flex-end" : "flex-start"
-    }, card(agentList[n], n))
+    }, card(list[n], n))
     const cards = [
         ...(part > 0 && above > 0 ? [ clip(first - 1, "top") ] : []),
-        ...agentList.slice(first, first + fit).map((a, i) => card(a, first + i)),
+        ...list.slice(first, first + fit).map((c, i) => card(c, first + i)),
         ...(part > 0 && above === 0 && below > 0 ? [ clip(first + fit, "bottom") ] : [])
     ]
     const master = h(Box, { key: "master", width: AGENT_W, height: boardH, flexShrink: 0 },
@@ -227,32 +279,35 @@ export const renderAgents = (ctx: BoardCtx) => {
                 h(Text, cx("accent", dim && "dimmed"), name.padEnd(width))),
             h(Box, { flexGrow: 1, flexShrink: 1 },
                 h(Text, { ...cx("accent", "bold", dim && "dimmed"), wrap }, value)))
-    const pane   = (key: string, text: string, fields: (a: AgentPresence) => ReturnType<typeof field>[], first = false, accent = false) =>
+    const pane   = (key: string, text: string, rows: ReturnType<typeof field>[] | null, first = false, accent = false) =>
         h(Box, { key, flexGrow: 1, flexBasis: 0, marginLeft: first ? 0 : 1 },
             h(Box, { paddingX: 1, ...cx("grow", "column", "frame", accent ? "border-accent" : "border-dim", dim && "border-dimmed") },
-                ...(agent === undefined ? [ h(Text, { key: "none", ...cx("dim", "truncate", dim && "dimmed") }, empty) ] : fields(agent))),
+                ...(rows ?? [ h(Text, { key: "none", ...cx("dim", "truncate", dim && "dimmed") }, none) ])),
             title(text, accent))
+
+    /*  the fields of a pane of the running agent (none for a card without a running agent)  */
+    const of     = (fields: (a: AgentPresence) => ReturnType<typeof field>[]) => agent !== undefined ? fields(agent) : null
     const op     = h(Box, { key: "op", height: agentOpHeight(agentOp), flexShrink: 0 },
-        pane("operation", "Operation", () => [
+        pane("operation", "Operation", selected === undefined ? null : [
             h(Text, { key: "title", ...cx("normal", "truncate", dim && "dimmed") },
                 h(Text, cx("normal", "badge", dim && "dimmed"), ` ⚉ ${agentOp.name} `), " ",
                 agentOp.title !== "" ? h(Text, cx("bold"), agentOp.title) :
                     agentOp.desc.length === 0 ? h(Text, cx("dim"), "(no operation title and description)") : ""),
             ...agentOp.desc.map((line, i) => h(Text, { key: `desc-${i}`, ...cx("normal", "truncate", dim && "dimmed") }, line)) ], true))
     const info   = h(Box, { key: "info", height: AGENT_INFO_H, flexShrink: 0 },
-        pane("process", "Process", (a) => [
+        pane("process", "Process", of((a) => [
             field("host:",              clean(a.host), 6),
             field("pid:",               String(a.pid), 6),
             field("uid:",               clean(agentUser(a)), 6),
-            field("cwd:",               clean(a.cwd ?? "n/a"), 6, "truncate-start") ], true, true),
-        pane("accounting", "Accounting", (a) => [
+            field("cwd:",               clean(a.cwd ?? "n/a"), 6, "truncate-start") ]), true, true),
+        pane("accounting", "Accounting", of((a) => [
             field("uptime:",            agentUptime(a), 18),
             field("heartbeat:",         `${agentDuration(now - a.beat)} ago`, 18),
             field("usage (total):",     agentUsage(a.usage?.total), 18),
-            field("usage (last job):",  agentUsage(a.usage?.last), 18) ], false, true))
+            field("usage (last job):",  agentUsage(a.usage?.last), 18) ]), false, true))
     const log    = h(Box, { key: "log", flexGrow: 1 },
         h(Box, { paddingLeft: 1, ...cx("grow", "column", "frame", "border-dim", dim && "border-dimmed") },
-            ...(agent === undefined ? [ h(Text, { key: "none", ...cx("dim", dim && "dimmed") }, empty) ] :
+            ...(agent === undefined ? [ h(Text, { key: "none", ...cx("dim", dim && "dimmed") }, none) ] :
                 lines.length === 0 ? [ h(Text, { key: "none", ...cx("dim", dim && "dimmed") }, "(no processing log lines yet)") ] :
                     lines.map((line, i) => h(Box, { key: logFirst + i },
                         h(Box, { flexGrow: 1, flexShrink: 1 },
@@ -271,8 +326,8 @@ export const renderAgents = (ctx: BoardCtx) => {
     return [
         h(Box, { key: "agents", height: boardH, paddingX: 1 }, master, detail),
         h(Box, { key: "info", ...cx("bar") },
-            h(Text, cx("hint", "truncate", dim && "dimmed"), keysHint(ctx.surface, agent === undefined ? " " : [
-                "agent: ",    h(Text, { key: "agent",  ...cx("bold") }, clean(agentLabel(agent))),
+            h(Text, cx("hint", "truncate", dim && "dimmed"), keysHint(ctx.surface, selected === undefined ? " " : [
+                "agent: ",    h(Text, { key: "agent",  ...cx("bold") }, clean(agentLabel(selected))),
                 ...(agentOp.title !== "" ? [
                     " · operation: ", h(Text, { key: "op", ...cx("bold") }, agentOp.title) ] : []) ]))),
         h(Box, { key: "keys1", ...cx("bar") },
@@ -280,6 +335,6 @@ export const renderAgents = (ctx: BoardCtx) => {
                 "↑/↓/Left-Click: select agent · ⇈/⇊/⇱/⇲: page/top/bottom agent log · ⇧↑/⇧↓/Mouse-Wheel: scroll agent log")),
         h(Box, { key: "keys2", ...cx("bar") },
             h(Text, cx("hint", dim && "dimmed"),
-                `v/V: ${viewCycleHint("agents", agents !== null, ctx.chatsEnabled)} · M: ${mouse ? "disable" : "enable"} mouse · ?: hide key hints · q: quit`))
+                `v/V: ${ctx.cycleHint("agents")} · M: ${mouse ? "disable" : "enable"} mouse · ?: hide key hints · q: quit`))
     ]
 }

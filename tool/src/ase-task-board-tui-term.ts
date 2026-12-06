@@ -18,7 +18,7 @@ import type { PtyRun }                        from "./ase-pty-term.js"
 import { ChatColors, chatBases, hexOf, rgbOf } from "./ase-chat-colors.js"
 import { webColorNames }                      from "./ase-config-schema.js"
 import type { EditorKeymap }                  from "./ase-task-board-client.js"
-import { CHAT_LAYOUT, CHAT_SHARE_MIN, CHAT_SHARE_MAX, viewCycleHint } from "./ase-task-board-core.js"
+import { CHAT_LAYOUT, CHAT_SHARE_MIN, CHAT_SHARE_MAX } from "./ase-task-board-core.js"
 import type { ChatLayout }                    from "./ase-task-board-core.js"
 import { chatButtonSend }                     from "./ase-chat-buttons.js"
 import type { ChatButton }                    from "./ase-chat-buttons.js"
@@ -356,7 +356,7 @@ export const chatsTabs = (names: string[], shown: string, innerW: number) => {
     how to show or start one), followed by the info line and the key hints (resp. those of the
     focused chat pane)  */
 export const renderChats = (ctx: BoardCtx) => {
-    const { boardH, dim, mouse, agents, chats, chatsEnabled, chatShown, chatsGeo, panes, surface } = ctx
+    const { boardH, dim, mouse, chats, chatShown, chatsGeo, panes, surface } = ctx
     const innerW = chatsGeo.body.w
     const pane   = panes.chat !== null && panes.chat.target.board !== null ? panes.chat : null
     const tabs   = chatsTabs(chats?.names ?? [], chatShown, innerW)
@@ -405,7 +405,7 @@ export const renderChats = (ctx: BoardCtx) => {
         h(Box, { key: "keys2", ...cx("bar") },
             h(Text, cx("hint", dim && "dimmed"), focused ?
                 "all other keys go to the chat, until ⌥Y gives them back to the board" :
-                `v/V: ${viewCycleHint("chats", agents !== null, chatsEnabled)} · M: ${mouse ? "disable" : "enable"} mouse · ?: hide key hints · q: quit`))
+                `v/V: ${ctx.cycleHint("chats")} · M: ${mouse ? "disable" : "enable"} mouse · ?: hide key hints · q: quit`))
     ]
 }
 
