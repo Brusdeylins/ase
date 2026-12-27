@@ -55,9 +55,8 @@ lines. The markers are:
 Besides the *task lanes* view, the boards show the *task graph* view,
 the dependency graph of the tasks derived from their `After:` keys
 (where an epic implicitly comes after all other tasks of its group),
-the *task stats* view with the statistics of the tasks, and with an
-agent relay the *agent logs* view and the *agent graph* view (the agent
-logs view with a fleet configuration, too), and
+the *task stats* view with the statistics of the tasks, the
+*agent logs* view, with an agent relay the *agent graph* view, and
 with pseudo-terminal sessions the *board chats* view. All views are
 cycled via `v`, while hovering over the `view:` value of the header
 opens a pulldown menu of all views, where a click onto a view selects it
@@ -629,8 +628,7 @@ while not scrolled up. When the selected agent vanishes, its neighbor
 is selected instead.
 
 The information line shows the selected agent and the title of its
-operation (if any). Without an agent relay and without a fleet
-configuration, the agent logs view is skipped.
+operation (if any).
 
 An agent stopping vanishes from the board immediately, while an agent
 missing its heartbeat vanishes after 30 to 35 seconds. A relay
@@ -645,7 +643,10 @@ The agent logs view also lists the agents of the fleet configuration
 agent relay and while the fleet does not run, and follows the changes of
 the configuration and of the fleet. The board manages this file only: a
 fleet run with another configuration file is shown as running, but never
-as changed.
+as changed. As long as the file does not exist, the view lists the agents
+of the initial configuration (see `ase-agent-fleet`(1)), and the first
+activation or deactivation of an agent, resp. the first fleet start,
+creates the file from it.
 
 The line `fleet:` above the cards shows whether the fleet runs (or
 restarts), how many of its configured agents are active (e.g., `5 of 9
@@ -654,8 +655,7 @@ loaded it (as a change applies at the next fleet start), and the error
 of the configuration, if invalid (then without the count), in the signal
 color.
 
-In the terminal board, the line `fleet:` (shown once the file exists)
-shows `5/9 active` (or just `5/9` if it does not fit) instead of `5 of 9
+In the terminal board, the line `fleet:` shows `5/9 active` (or just `5/9` if it does not fit) instead of `5 of 9
 agents active`, and, on the next line, whether `fleet.yaml` changed
 since the fleet loaded it, followed by the key hint `F: start` resp.
 `F: restart`, or else the error of the configuration or the failure of
@@ -822,9 +822,8 @@ except `Ctrl`+`C`, which quits the terminal board in any case.
 
 ### Every View
 
-- `v`: Cycle the view: task lanes, task graph, task stats, (with an
-  agent relay or a fleet configuration) agent logs, (with an agent
-  relay) agent graph, and (with pseudo-terminal sessions) board chats.
+- `v`: Cycle the view: task lanes, task graph, task stats,
+  agent logs, (with an agent relay) agent graph, and (with pseudo-terminal sessions) board chats.
 - `V`: Cycle the view backward.
 - `/`: Focus the `filter:` field (not in the agent logs, agent graph,
   and board chats views).

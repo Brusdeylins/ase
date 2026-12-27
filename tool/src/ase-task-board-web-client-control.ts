@@ -686,7 +686,7 @@ const startFleet = async (action: "start" | "restart") => {
 /*  ask for the confirmation of a start of the fleet, resp. of a restart of the running fleet
     (naming its busy agents), where an invalid configuration is refused at once with its error  */
 export const confirmFleetStart = () => {
-    if (fleet.value === null || !fleet.value.exists)
+    if (fleet.value === null)
         return
     const action = fleet.value.running ? "restart" : "start"
     if (fleet.value.error !== null || fleet.value.restarting) {

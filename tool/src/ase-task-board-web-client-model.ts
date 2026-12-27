@@ -509,11 +509,11 @@ const applyAgentLogs = (delta: AgentLogs) => {
     agentLogs.value = logs
 }
 
-/*  the fleet of the project (null until pushed), whether its configuration exists, and whether
+/*  the fleet of the project (null until pushed), whether it is known, and whether
     it is valid (as the agents can be activated resp. deactivated only then)  */
 export const fleet       = shallowRef<Fleet | null>(null)
-export const fleetExists = computed(() => fleet.value?.exists === true)
-export const fleetValid  = computed(() => fleet.value?.exists === true && fleet.value.error === null)
+export const fleetKnown = computed(() => fleet.value !== null)
+export const fleetValid  = computed(() => fleet.value !== null && fleet.value.error === null)
 
 /*  the agents view: the running agents, the cards of the master list, one per agent of the fleet
     configuration (with its running agent, if any) and one per running agent not of the fleet (so
@@ -765,11 +765,10 @@ export const beatOf = (id: string) =>
     agentNow.value - (agentBeats.value.get(id)?.seen ?? 0) < BEAT_SHOWN_MS
 
 /*  fall back to the lanes view once it is known that no agent relay is configured (for the agent
-    graph view), resp. neither an agent relay nor a fleet configuration (for the agent logs
-    view)  */
+    graph view)  */
 watch(() => [ agentsKnown.value, agents.value, fleet.value, view.value ], () => {
     const none = agentsKnown.value && agents.value === null
-    if (none && (view.value === "flow" || (view.value === "agents" && fleet.value !== null && !fleet.value.exists)))
+    if (none && view.value === "flow")
         setView("lanes")
 })
 
@@ -1185,7 +1184,7 @@ export const snapLane = (g: number, l: number, geom: LaneGeometry, dy: number): 
     a fleet configuration) agents, and (with an agent relay) flow, and (with enabled
     pseudo-terminal sessions) chats  */
 export const cycleView = (back = false) => {
-    const views = viewOrder(agents.value !== null, fleetExists.value, chatsEnabled.value)
+    const views = viewOrder(agents.value !== null, fleetKnown.value, chatsEnabled.value)
     setView(views[(views.indexOf(view.value) + (back ? views.length - 1 : 1)) % views.length])
 }
 

@@ -16,7 +16,7 @@
             <span class="sep">·</span>view: <span class="viewmenu" @mouseenter="viewMenu = true" @mouseleave="viewMenu = false">
                 <span class="val pulldown view" @click="viewMenu = true"><span v-for="(label, v) in viewLabels" :key="v" :class="{ off: v !== view }">{{ label }}</span></span>
                 <span v-show="viewMenu" class="menu"><span class="items">
-                    <button v-for="v in viewOrder(agents !== null, fleetExists, chatsEnabled)" :key="v" class="item" :class="{ sel: v === view }" @mousedown.prevent @click="selectView(v)">{{ viewLabels[v] }}</button>
+                    <button v-for="v in viewOrder(agents !== null, fleetKnown, chatsEnabled)" :key="v" class="item" :class="{ sel: v === view }" @mousedown.prevent @click="selectView(v)">{{ viewLabels[v] }}</button>
                 </span></span>
             </span>
             <span class="sep">·</span><span class="filter" :class="{ off: unfiltered }">filter:
@@ -88,7 +88,7 @@ import TaskDialog                               from "./ase-task-board-web-clien
 import BoardPopup                               from "./ase-task-board-web-client-popup.vue"
 import {
     board, actionError, actionNote, view, sel, drag, scroll, filter, filterEl, agents, agentCard, agentOp, agentDef, fleet,
-    fleetExists, fleetValid, chatsEnabled, online, store, stats, statsRanges,
+    fleetKnown, fleetValid, chatsEnabled, online, store, stats, statsRanges,
     surface, titles, grown, agentLabel, setView, viewOrder, clearFilter, scrollBy, updateScroll, updateTabScroll,
     rowLanes, reload, login, startService, stopService, flowSel, flowAgents, viewLabels, viewCycleHint, watched, watchError, type AgentFlow, type View
 } from "./ase-task-board-web-client-model"
@@ -161,7 +161,7 @@ const selStatus = computed(() => {
 })
 
 /*  the action of the key hint cycling the views forward and backward from a view  */
-const cycleHint = (v: View) => viewCycleHint(v, agents.value !== null, fleetExists.value, chatsEnabled.value)
+const cycleHint = (v: View) => viewCycleHint(v, agents.value !== null, fleetKnown.value, chatsEnabled.value)
 
 /*  the status line and the key hints of the footer (where the finger ones are those of the actions done by a finger
     resp. by a button of their own, which are not shown as buttons on touch devices)  */
@@ -260,7 +260,7 @@ const hints     = computed<Hint[][]>(() => {
         { key: "↑/↓/Left-Click", action: "select agent", finger: true },
         ...(entry === undefined ? [] :
             [ { key: "a",       action: `${entry.section === "active" ? "deactivate" : "activate"} agent` } ]),
-        ...(!fleetExists.value ? [] :
+        ...(!fleetKnown.value ? [] :
             [ { key: "F",       action: `${fleet.value?.running === true ? "restart" : "start"} fleet` } ]),
         { key: "d",             action: agentDef.value ? "show log" : "show definition" },
         ...(!agentDef.value ? [] :

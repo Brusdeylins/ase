@@ -24,6 +24,7 @@ import type { ResolvedDefinition }       from "./ase-agent-definition-core.js"
 import { agentKindsDiscovered, AgentOfDefinition } from "./ase-agent-runtime-engine.js"
 import type { DefinedAgent }             from "./ase-agent-runtime-engine.js"
 import { processDir, readState, stateAlive, validateName, agentDefaults } from "./ase-agent-process.js"
+import { initConfig, initOptions }       from "./ase-agent-fleet-init.js"
 import { skillsDir, shimDir, skillHint, skillFront } from "./ase-alias-core.js"
 import { parseTool }                     from "./ase-setup-common.js"
 import type { Tool }                     from "./ase-setup-common.js"
@@ -346,6 +347,15 @@ export const fleetStateFile = (): string =>
 export const fleetFile = (): string =>
     path.join(path.dirname(processDir()), "fleet.yaml")
 
+/*  the text of the configuration <file> of the project, resp. the initial configuration (see
+    "ase agent fleet init") as long as there is none  */
+const fleetText = (log: Log, file: string): string => {
+    if (fs.existsSync(file))
+        return fs.readFileSync(file, "utf8")
+    const { tool, lifecycle } = initOptions(log)
+    return initConfig(tool, lifecycle)
+}
+
 /*  the state of the fleet if it is running, else null  */
 export const fleetStatus = async (): Promise<FleetState | null> => {
     const state = readState<FleetState>(fleetStateFile())
@@ -418,7 +428,8 @@ export type FleetAgent = {
     error:       string | null
 }
 
-/*  the state of the fleet configuration: its file, whether it exists, the error validating it
+/*  the state of the fleet configuration: its file, whether it exists (else the initial
+    configuration applies), the error validating it
     as a whole (else null), whether the fleet runs, whether the file changed since the fleet
     loaded it (only for a fleet run with this file), the host name the agents report and the
     process id of each agent member of the running fleet (null while awaiting its restart),
@@ -519,19 +530,18 @@ export const fleetState = async (log: Log): Promise<FleetView> => {
     const file    = fleetFile()
     const exists  = fs.existsSync(file)
 
-    /*  the sections of the file (none for an unreadable or invalid file) and its validation  */
+    /*  the sections of the configuration (none for an unreadable or invalid file) and its validation  */
     let text  = ""
     let root: Section = {}
     let error: string | null = null
-    if (exists)
-        try {
-            text = fs.readFileSync(file, "utf8")
-            root = parseFleet(file, text)
-            await planFleet(quiet, kinds, file, root, false)
-        }
-        catch (err: unknown) {
-            error = err instanceof Error ? err.message : String(err)
-        }
+    try {
+        text = fleetText(quiet, file)
+        root = parseFleet(file, text)
+        await planFleet(quiet, kinds, file, root, false)
+    }
+    catch (err: unknown) {
+        error = err instanceof Error ? err.message : String(err)
+    }
     const defaults = isSection(root.default) ? root.default : {}
     const relay    = Object.hasOwn(root, "relay")
     const active   = Object.keys(root).filter((name) => !reserved.includes(name))
@@ -631,13 +641,15 @@ export const exclusively = <T>(change: () => Promise<T>): Promise<T> => {
 
 /*  activate (resp. with <active> false deactivate) the agent <name> in the configuration of the
     fleet (see "toggleSection"), but only if the changed configuration is valid and unchanged
-    otherwise meanwhile, else refusing the change  */
+    otherwise meanwhile, else refusing the change, where the first change creates the file from the
+    initial configuration  */
 export const setAgentActive = (log: Log, name: string, active: boolean): Promise<void> => {
     return exclusively(async () => {
         const quiet  = quietly(log)
         const kinds  = agentKindsDiscovered(quiet)
         const file   = fleetFile()
-        const text   = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : ""
+        const exists = fs.existsSync(file)
+        const text   = fleetText(quiet, file)
         let data: unknown
         try {
             data = YAML.parse(text)
@@ -669,7 +681,7 @@ export const setAgentActive = (log: Log, name: string, active: boolean): Promise
         catch (err: unknown) {
             throw new FleetRefusal("invalid", err instanceof Error ? err.message : String(err))
         }
-        if ((fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "") !== text)
+        if (fs.existsSync(file) !== exists || fleetText(quiet, file) !== text)
             throw new FleetRefusal("conflict", "fleet: configuration changed meanwhile")
         fs.mkdirSync(path.dirname(file), { recursive: true })
         await writeFileAtomic(file, changed)
@@ -688,7 +700,7 @@ export const fleetDefinition = async (log: Log, name: string): Promise<FleetSour
     const quiet = quietly(log)
     const kinds = agentKindsDiscovered(quiet)
     const file  = fleetFile()
-    const text  = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : ""
+    const text  = fleetText(quiet, file)
     const lines = text.split(/\r?\n/)
     let root: Section = {}
     try {
@@ -777,7 +789,7 @@ export const fleetRestartLog = (): string => {
 }
 
 /*  prepare the <action> "start" resp. "restart" of the fleet with the configuration file of the
-    project (see "fleetFile"), and return that file and whether an agent has a definition in code
+    project (see "fleetFile", created from the initial configuration if missing), and return that file and whether an agent has a definition in code
     (which is checked by the start only), refusing an action not matching the state of the fleet
     (as a start leaves a running fleet alone), a fleet run with another configuration file (which
     the board does not manage), a configuration running the fleet in the foreground (which would
@@ -797,7 +809,12 @@ Promise<{ file: string, inCode: boolean }> => {
     let plan: FleetPlan
     try {
         const quiet = quietly(log)
-        plan = await loadFleet(quiet, agentKindsDiscovered(quiet), file, { code: false })
+        const text  = fleetText(quiet, file)
+        plan = await loadFleet(quiet, agentKindsDiscovered(quiet), file, { text, code: false })
+        if (!fs.existsSync(file) && !plan.foreground) {
+            fs.mkdirSync(path.dirname(file), { recursive: true })
+            await writeFileAtomic(file, text)
+        }
     }
     catch (err: unknown) {
         throw new FleetRefusal("invalid", err instanceof Error ? err.message : String(err))

@@ -309,7 +309,7 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
     const agents  = relayed ?? null
     const working = React.useMemo(() => busyAgents(agents), [ agents ])
     React.useEffect(() => {
-        if (relayed === null && (view === "flow" || (view === "agents" && fleet !== null && !fleet.exists)))
+        if (relayed === null && view === "flow")
             setView("lanes")
     }, [ view, relayed, fleet ])
 
@@ -324,7 +324,7 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
     /*  cycle (forward or backward) through the views: lanes, graph, stats, (with an agent relay or
         a fleet configuration) agents, (with an agent relay) flow, and (with pseudo-terminal
         sessions) chats, and the action of the key hint doing so  */
-    const fleetOn   = fleet?.exists === true
+    const fleetOn   = fleet !== null
     const cycleView = (back = false): void => {
         const views = viewOrder(agents !== null, fleetOn, chatsEnabled)
         setView(views[(views.indexOf(view) + (back ? views.length - 1 : 1)) % views.length])
@@ -823,9 +823,9 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
 
     /*  the fleet section of the selected agent card if the fleet configuration is valid, and the
         confirmation of a fleet start (or the notice of its refusal)  */
-    const entry = fleet?.exists === true && fleet.error === null ? card?.entry ?? null : null
+    const entry = fleet !== null && fleet.error === null ? card?.entry ?? null : null
     const confirmFleetStart = (): void => {
-        const ask = fleet?.exists === true ? fleetAsk(fleet, cards) : null
+        const ask = fleet !== null ? fleetAsk(fleet, cards) : null
         if (typeof ask === "string")
             setNotice(ask)
         else if (ask !== null)

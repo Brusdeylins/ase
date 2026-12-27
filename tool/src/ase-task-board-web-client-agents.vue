@@ -29,11 +29,14 @@
                     <span class="sep">·</span>
                     <span><b>{{ fleetActive }}</b> of <b>{{ fleetConfigured }}</b> agents active</span>
                 </template>
-                <template v-if="fleet.changed">
+                <template v-if="!fleet.exists">
+                    <span class="sep">·</span><span>initial configuration (no fleet.yaml yet)</span>
+                </template>
+                <template v-else-if="fleet.changed">
                     <span class="sep">·</span><span>fleet.yaml modified since start</span>
                 </template>
                 <span class="spacer"></span>
-                <button v-if="fleet.exists" class="dbtn" :class="{ off: fleet.error !== null || fleet.restarting }"
+                <button class="dbtn" :class="{ off: fleet.error !== null || fleet.restarting }"
                     :title="`${fleet.running ? 'restart' : 'start'} the fleet (F)`" @mousedown.prevent
                     @click="confirmFleetStart()">{{ fleet.running ? "restart" : "start" }} fleet</button>
                 <div v-if="fleet.error !== null" class="aerr">{{ fleet.error }}</div>
@@ -45,7 +48,7 @@
                     @click="selectAgent(c.id)">
                     <div class="aname">
                         <span class="abadge"><span class="aicon">⚉</span> {{ c.name }}</span>
-                        <span v-if="fleetExists" class="astate" :class="c.state" :title="agentStates[c.state]">{{ c.state }}</span>
+                        <span v-if="fleetKnown" class="astate" :class="c.state" :title="agentStates[c.state]">{{ c.state }}</span>
                         <button v-if="c.entry !== null && fleetValid" class="dbtn aactive"
                             title="activate or deactivate the agent (a)" @mousedown.prevent
                             @click="setAgentActive(c.name, c.entry.section !== 'active')">{{ c.entry.section === "active" ? "deactivate" : "activate" }}</button>
@@ -118,7 +121,7 @@
 import { ref, computed, nextTick, watch, onMounted, onBeforeUnmount, defineComponent, h } from "vue"
 import {
     type Agent, type AgentLine, type AgentUsage, type AgentCard,
-    view, agents, agentsKnown, agentLogs, agentCards, agentCard, agentSel, agentOp, agentStates, fleet, fleetExists, fleetValid,
+    view, agents, agentsKnown, agentLogs, agentCards, agentCard, agentSel, agentOp, agentStates, fleet, fleetKnown, fleetValid,
     logEl, logStick, agentNow, agentDef, agentSources, agentSource, defEl, agentDuration, selectAgent, beatOf
 } from "./ase-task-board-web-client-model"
 import { setAgentActive, confirmFleetStart } from "./ase-task-board-web-client-control"

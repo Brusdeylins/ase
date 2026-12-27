@@ -47,7 +47,7 @@ export type AgentCard  = {
     id: string, name: string, kind: string, state: AgentState, agent: AgentPresence | null, entry: FleetAgent | null
 }
 export const agentCards = (agents: AgentPresence[], fleet: FleetView | null): AgentCard[] => {
-    const entries = fleet?.exists === true ? fleet.agents : []
+    const entries = fleet?.agents ?? []
     const members = fleet?.members ?? {}
     const names   = new Set(entries.map((e) => e.name))
 
@@ -98,7 +98,7 @@ const agentStates: Record<AgentState, string> = {
     resolved by the board) is noted instead of the model, parameters, and prompts  */
 type SectionSeg = { text: string, tone: "name" | "value" | "hint" | "bad" }
 export const sectionLines = (card: AgentCard | undefined, fleet: FleetView | null, width: number): SectionSeg[][] => {
-    if (card === undefined || fleet?.exists !== true)
+    if (card === undefined || fleet === null)
         return []
     const entry  = card.entry
     const note   = agentStates[card.state] !== "" ? ` (${agentStates[card.state]})` : ""
@@ -347,7 +347,7 @@ const renderFleet = (fleet: FleetView, dim: boolean, width: number, spare: numbe
     const long   = `fleet: ${state} · ${active}/${total} active`.length > width
     const note   = fleet.error ?? fleet.failure
     const rows   = note !== null ? clampLines(clean(note), width, 2) : [
-        [ ...(fleet.changed ? [ "fleet.yaml changed" ] : []), ...(fleet.restarting ? [] : [ `F: ${fleet.running ? "restart" : "start"}` ]) ].join(" · ") || " "
+        [ ...(!fleet.exists ? [ "no fleet.yaml" ] : fleet.changed ? [ "fleet.yaml changed" ] : []), ...(fleet.restarting ? [] : [ `F: ${fleet.running ? "restart" : "start"}` ]) ].join(" · ") || " "
     ]
     const lines  = [
         h(Text, { key: "fleet", ...cx("normal", "truncate", dim && "dimmed") }, "fleet: ", bold(state),
@@ -374,8 +374,8 @@ const renderFleet = (fleet: FleetView, dim: boolean, width: number, spare: numbe
 export const renderAgents = (ctx: BoardCtx) => {
     const { agents, fleet, entry, cards: list, agentIdx, card: selected, agent, agentOp, section, logLines, logH, logFirst, logMax, def, boardH, dim, mouse, pulse, now, beatOf, agentRef } = ctx
 
-    /*  the status of the fleet (once its configuration exists)  */
-    const status = fleet?.exists === true ? renderFleet(fleet, dim, AGENT_W - 4, boardH - 2 - AGENT_H - 1) : null
+    /*  the status of the fleet (once known)  */
+    const status = fleet !== null ? renderFleet(fleet, dim, AGENT_W - 4, boardH - 2 - AGENT_H - 1) : null
 
     /*  the visible agent cards, where a line is reserved for the indicator of the hidden ones (like in the lanes)  */
     const room  = boardH - 2 - (status?.height ?? 0)
@@ -393,7 +393,7 @@ export const renderAgents = (ctx: BoardCtx) => {
     /*  the master list, where the top border of a card carries on its right side (like the
         task cards of the active lanes) the pulse of a busy agent, resp. the circle of a waiting
         or not running one, and the top right corner inside the card carries its state (unless
-        running, once the fleet configuration exists, and dimmed for an inactive agent) and the
+        running, once the fleet is known, and dimmed for an inactive agent) and the
         heart of its running agent (filled for a second after each received heartbeat, else empty)  */
     const cardW = AGENT_W - 4
     const card  = (c: AgentCard, n: number) => {
@@ -402,7 +402,7 @@ export const renderAgents = (ctx: BoardCtx) => {
         const tint  = on ? palette.signal : a?.state === "busy" ? palette.accent : c.state === "inactive" ? palette.dim : palette.normal
         const label = (text: string) => text.padEnd(6)
         const val   = (text: string) => h(Text, { bold: true }, text)
-        const state = fleet?.exists === true && c.state !== "running" ? c.state : ""
+        const state = fleet !== null && c.state !== "running" ? c.state : ""
         const [ cl, cm, cr ] = on ? [ "┏", "━", "┓" ] : [ "┌", "─", "┐" ]
         const mark  = a?.state !== "busy" ? "○" : pulse >= 0 ? pulseFrames[pulse] : pulseFrames[0]
         return h(Box, { key: c.id, ref: agentRef(c.id), width: cardW, height: AGENT_H, flexShrink: 0, flexDirection: "column" },
@@ -541,6 +541,6 @@ export const renderAgents = (ctx: BoardCtx) => {
                 "⇈/⇊/⇱/⇲: page/top/bottom · ⇧↑/⇧↓/Mouse-Wheel: scroll")),
         h(Box, { key: "keys2", ...cx("bar") },
             h(Text, cx("hint", dim && "dimmed"),
-                `${fleet?.exists === true ? `F: ${fleet.running ? "restart" : "start"} fleet · ` : ""}v/V: ${ctx.cycleHint("agents")} · M: ${mouse ? "disable" : "enable"} mouse · ?: hide key hints · q: quit`))
+                `${fleet !== null ? `F: ${fleet.running ? "restart" : "start"} fleet · ` : ""}v/V: ${ctx.cycleHint("agents")} · M: ${mouse ? "disable" : "enable"} mouse · ?: hide key hints · q: quit`))
     ]
 }
