@@ -630,7 +630,9 @@ is selected instead.
 
 On a phone (web board), the list shows only the names of the agents, as
 a strip above the log in portrait resp. a rail beside it in landscape,
-and the panes `Operation`, `Process`, and `Accounting` are left out.
+and the panes `Operation`, `Process`, and `Accounting` are left out, as
+are the pane `Fleet Section` and the buttons of the fleet and of the
+cards (which the key hint buttons offer).
 
 The information line shows the selected agent and the title of its
 operation (if any). Without an agent relay,

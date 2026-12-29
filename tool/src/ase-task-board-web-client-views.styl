@@ -427,6 +427,26 @@
         .aname
             padding-right: 0
 
+/*  on phones: the fleet status above the strip resp. rail of the agents, without the buttons of the fleet
+    and of the agent cards (as the key hint buttons do the same), and in landscape without the states  */
+@media (pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 499px) and (min-width: 600px) and (max-width: 999px)
+    #agents
+        .aactive, .astatus .dbtn
+            display: none
+        .astatus
+            margin-bottom: 4px
+@media (pointer: coarse) and (max-height: 499px) and (min-width: 600px) and (max-width: 999px)
+    #agents
+        .astate, .astatus .sep, .astatus .spacer
+            display: none
+        .astatus
+            flex-direction: column
+            align-items: flex-start
+        margin-top: -6px
+        .adetail
+            padding-top: 10px
+            padding-bottom: 4px
+
 /*  the statistics view (like the agents view, with framed sections): the column chart of the
     tasks per state (in the dark colors of their lanes, like in the TUI, with the efforts and phases below
     the states), the stacked bar of the progress of the tasks (the cancelled tasks
@@ -966,4 +986,3 @@
         color: var(--c-mute)
         font-size: 0.8125rem
         text-align: center
-
