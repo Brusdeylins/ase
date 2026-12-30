@@ -47,7 +47,7 @@ const skillGroups: [ string, string[] ][] = [
     [ "META: RESEARCH", [ "ase-meta-brainstorm", "ase-meta-search", "ase-meta-quorum",
         "ase-meta-proximity", "ase-meta-chat", "ase-meta-quotes" ] ],
     [ "META: GENERATE", [ "ase-meta-mint", "ase-meta-workflow", "ase-meta-sketch" ] ],
-    [ "ARCH",           [ "ase-arch-analyze", "ase-arch-discover" ] ],
+    [ "ARCH",           [ "ase-arch-analyze", "ase-arch-overview", "ase-arch-discover" ] ],
     [ "DOCS",           [ "ase-docs-shorten", "ase-docs-refine", "ase-docs-proofread", "ase-docs-distill" ] ],
     [ "SPEC",           [ "ase-spec-lint", "ase-spec-edit", "ase-spec-activate" ] ],
     [ "CODE",           [ "ase-code-edit", "ase-code-analyze", "ase-code-insight", "ase-code-explain", "ase-code-lint",

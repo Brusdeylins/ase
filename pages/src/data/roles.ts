@@ -45,7 +45,7 @@ export const roles: Role[] = [
                 "defend your decisions with reasoning instead of a hunch.",
         entry:  "terminal, browser-based task board",
         skills: [
-            "ase-arch-analyze", "ase-arch-discover",
+            "ase-arch-analyze", "ase-arch-overview", "ase-arch-discover",
             "ase-meta-evaluate", "ase-meta-diaboli", "ase-meta-steelman", "ase-meta-quorum",
             "ase-task-research", "ase-code-insight", "ase-code-explain", "ase-code-triage",
             "ase-repo-review"

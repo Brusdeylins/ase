@@ -45,6 +45,7 @@ export const skillGroups: SkillGroup[] = [
             "ase-meta-workflow",
             "ase-meta-sketch",
             "ase-arch-analyze",
+            "ase-arch-overview",
             "ase-arch-discover",
             "ase-code-analyze",
             "ase-code-insight",

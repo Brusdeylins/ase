@@ -23,7 +23,7 @@ Code](https://claude.com/product/claude-code) — and with reduced support also 
 tool [GitHub Copilot CLI](https://github.com/features/copilot/cli) or
 [OpenAI Codex CLI](https://github.com/openai/codex).
 
-**ASE** ships with 71 agent skills, agent hooks, agent sub-agents, an
+**ASE** ships with 72 agent skills, agent hooks, agent sub-agents, an
 underlying Model-Context-Protocol (MCP) service and a Command-Line Interface
 (CLI) with a task store, task boards, and autonomous agents, incorporating
 reasonable methodology and automation aspects, to support the recurring
@@ -52,7 +52,7 @@ Roles
 | Role | Main Skills | Entry Points |
 | ---- | ----------- | ------------ |
 | *Requirements Engineer* | `ase-spec-edit`, `ase-spec-grill`, `ase-spec-lint`, `ase-spec-activate`, `ase-sync-import`, `ase-sync-reconcile`, `ase-sync-export`, `ase-task-edit`, `ase-task-grill`, `ase-task-lint`, `ase-task-dissect`, `ase-task-estimate`, `ase-docs-distill`, `ase-docs-proofread`, `ase-docs-refine`, `ase-meta-brainstorm` | browser-based task board with its task chat, terminal |
-| *Software Architect* | `ase-arch-analyze`, `ase-arch-discover`, `ase-meta-evaluate`, `ase-meta-diaboli`, `ase-meta-steelman`, `ase-meta-quorum`, `ase-task-research`, `ase-code-insight`, `ase-code-explain`, `ase-code-triage`, `ase-repo-review` | terminal, browser-based task board |
+| *Software Architect* | `ase-arch-analyze`, `ase-arch-overview`, `ase-arch-discover`, `ase-meta-evaluate`, `ase-meta-diaboli`, `ase-meta-steelman`, `ase-meta-quorum`, `ase-task-research`, `ase-code-insight`, `ase-code-explain`, `ase-code-triage`, `ase-repo-review` | terminal, browser-based task board |
 | *Software Developer* | `ase-code-edit`, `ase-code-analyze`, `ase-code-lint`, `ase-task-implement`, `ase-task-compete`, `ase-task-prove`, `ase-task-integrate`, `ase-repo-stage`, `ase-repo-commit`, `ase-repo-merge`, `ase-repo-resolve`, `ase-repo-dissect` | terminal, autonomous agents |
 
 Notices

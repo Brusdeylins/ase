@@ -19,6 +19,7 @@
 
 ⎈   **ARCHITECTURE**
 ○   `ase-arch-analyze`:    Review Software Architecture
+○   `ase-arch-overview`:   Show Architecture Overview
 ○   `ase-arch-discover`:   Discover Components
 
 ⎈   **SPECIFICATION**
