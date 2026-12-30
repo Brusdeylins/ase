@@ -344,11 +344,12 @@ export const chatBusyScan = (state: ChatBusy, data: Buffer): void => {
 
 /*  the voice dictation of a chat with the agent tool (null for none): its language, its mode, and
     whether it has to be enabled: only Claude takes it, unless its settings (the most specific ones
-    first) disable it, in the mode of its settings, or else the tap mode, as the hold mode depends on
-    the timing of key repetitions, and enabled unless its settings fully configure it  */
+    first) disable it, in the language of its settings, or else of the browser <locale>, resp. of the
+    system, and in the mode of its settings, or else the tap mode, as the hold mode depends on the
+    timing of key repetitions, and enabled unless its settings fully configure it  */
 type ClaudeSettings = { language?: string, voice?: { enabled?: boolean, mode?: string }, voiceEnabled?: boolean }
 type ChatVoice      = { language: string, mode: ChatVoiceMode, enable: boolean }
-const chatVoice = (tool: Tool): ChatVoice | null => {
+const chatVoice = (tool: Tool, locale: string): ChatVoice | null => {
     if (tool !== "claude")
         return null
     const local = path.join(TaskStoreConnect.projectRoot(), ".claude")
@@ -373,8 +374,10 @@ const chatVoice = (tool: Tool): ChatVoice | null => {
     const mode = known.find((settings) => settings.voice?.mode !== undefined)?.voice?.mode
     if (enabled === false)
         return null
+    const system = (locale !== "" ? locale : new Intl.DateTimeFormat().resolvedOptions().locale).split("-")[0]
     return {
-        language: known.find((settings) => (settings.language ?? "") !== "")?.language ?? "english",
+        language: known.find((settings) => (settings.language ?? "") !== "")?.language ??
+            new Intl.DisplayNames([ "en" ], { type: "language" }).of(system) ?? "English",
         mode:     mode === "hold" ? "hold" : "tap",
         enable:   enabled === undefined || mode === undefined
     }
@@ -446,7 +449,7 @@ export const chatKey = (tool: Tool, session: string): string =>
     Graphics Protocol, which the emulator renders), with the own image thumbnails of Claude off by
     default (as ASE shows the ones of the pasted images), recording from the microphone of
     the browser on a machine without sound  */
-const chatServiceStart = async (log: Log, opts: ChatOptions, cols: number, rows: number): Promise<PtySpec> => {
+const chatServiceStart = async (log: Log, opts: ChatOptions, cols: number, rows: number, locale: string): Promise<PtySpec> => {
     const { cli, args, cwd, env } = await chatPrepare(opts)
 
     /*  Claude in the task board terminals runs without the "CLAUDEX_FLAGS" of the user  */
@@ -455,12 +458,12 @@ const chatServiceStart = async (log: Log, opts: ChatOptions, cols: number, rows:
     const cfg = new Config("config", configSchema, log)
     cfg.read()
     const key      = chatKey(opts.tool, opts.session)
-    const voice    = chatVoice(opts.tool)
+    const voice    = chatVoice(opts.tool, locale)
     if (voice !== null)
         chatVoices.set(key, voice)
     else
         chatVoices.delete(key)
-    const settings = { theme: "light", ...(voice?.enable ? { voice: { enabled: true, mode: voice.mode } } : {}) }
+    const settings = { theme: "light", ...(voice !== null ? { language: voice.language } : {}), ...(voice?.enable ? { voice: { enabled: true, mode: voice.mode } } : {}) }
     return {
         file: cli,
         args: [ ...args, ...(opts.tool === "claude" ? [ "--settings", JSON.stringify(settings) ] : []) ],
@@ -474,18 +477,18 @@ const chatServiceStart = async (log: Log, opts: ChatOptions, cols: number, rows:
 
 /*  the start of the detachable chat about the task <id> by the ASE service itself (see
     "chatServiceStart"), in the same session as "ase task chat --detachable"  */
-export const chatTaskStart = async (log: Log, id: string, tool: Tool, cols: number, rows: number): Promise<PtySpec> => {
+export const chatTaskStart = async (log: Log, id: string, tool: Tool, cols: number, rows: number, locale: string): Promise<PtySpec> => {
     Task.validateId(id)
     const opts: ChatOptions = { tool, session: `task:${id}`, fresh: false, task: id, args: [], detachable: true }
-    return chatServiceStart(log, opts, cols, rows)
+    return chatServiceStart(log, opts, cols, rows, locale)
 }
 
 /*  the start of the detachable board chat <name> by the ASE service itself (see "chatServiceStart"),
     not bound to a task, in the session "board:<name>", always with Claude  */
-export const chatBoardChatStart = async (log: Log, name: string, cols: number, rows: number): Promise<PtySpec> => {
+export const chatBoardChatStart = async (log: Log, name: string, cols: number, rows: number, locale: string): Promise<PtySpec> => {
     validateSessionName(name)
     const opts: ChatOptions = { tool: "claude", session: `board:${name}`, fresh: false, task: "", args: [], detachable: true }
-    return chatServiceStart(log, opts, cols, rows)
+    return chatServiceStart(log, opts, cols, rows, locale)
 }
 
 /*  chat with the agent tool (see "chatPrepare") in the foreground, resp. (if detachable) in a

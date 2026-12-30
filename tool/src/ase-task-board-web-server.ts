@@ -1357,14 +1357,15 @@ const registerChatRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth, pty:
     const size     = (value: unknown): number | null =>
         typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= SIZE_MAX ? value : null
     const start    = async (request: Hapi.Request, h: Hapi.ResponseToolkit, session: string,
-        spec: (tool: Tool, cols: number, rows: number) => Promise<PtySpec>, fixed?: Tool) => {
-        const p    = request.payload as { tool?: unknown, cols?: unknown, rows?: unknown } | null
+        spec: (tool: Tool, cols: number, rows: number, locale: string) => Promise<PtySpec>, fixed?: Tool) => {
+        const p    = request.payload as { tool?: unknown, cols?: unknown, rows?: unknown, locale?: unknown } | null
         const cols = size(p?.cols)
         const rows = size(p?.rows)
         if (cols === null || rows === null)
             return h.response({ error: `chat: invalid terminal size (expected 1 to ${SIZE_MAX})` }).code(400)
         if (!pty.enabled)
             return h.response({ error: pty.disabled }).code(403)
+        const locale = typeof p?.locale === "string" && /^[a-z]{2,3}(?:-|$)/.test(p.locale) ? p.locale : ""
         let tool: Tool
         try {
             tool = fixed ?? parseTool(typeof p?.tool === "string" ? p.tool : toolDflt)
@@ -1387,7 +1388,7 @@ const registerChatRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth, pty:
         if (pty.full())
             return h.response({ error: "chat: too many running chats" }).code(429)
         try {
-            await pty.start(key, await spec(tool, cols, rows))
+            await pty.start(key, await spec(tool, cols, rows, locale))
         }
         catch (err: unknown) {
             const message = err instanceof Error ? err.message : String(err)
@@ -1406,7 +1407,7 @@ const registerChatRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth, pty:
             const id = String(request.params.id)
             if (!TaskFormat.TASK_ID_RE.test(id))
                 return h.response({ error: `chat: invalid task id "${id}"` }).code(400)
-            return start(request, h, `task:${id}`, (tool, cols, rows) => chatTaskStart(log, id, tool, cols, rows))
+            return start(request, h, `task:${id}`, (tool, cols, rows, locale) => chatTaskStart(log, id, tool, cols, rows, locale))
         }
     })
 
@@ -1425,7 +1426,7 @@ const registerChatRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth, pty:
             }
             if (!PTY_KEY_RE.test(chatKey("claude", `board:${name}`)))
                 return h.response({ error: `chat: session name "${name}" too long` }).code(400)
-            return start(request, h, `board:${name}`, (_tool, cols, rows) => chatBoardChatStart(log, name, cols, rows), "claude")
+            return start(request, h, `board:${name}`, (_tool, cols, rows, locale) => chatBoardChatStart(log, name, cols, rows, locale), "claude")
         }
     })
 }

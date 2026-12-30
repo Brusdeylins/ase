@@ -378,7 +378,7 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
         }>(target.route, {
             method:  "POST",
             headers: { "Content-Type": "application/json" },
-            body:    JSON.stringify({ cols: COLS_INIT, rows: ROWS_INIT })
+            body:    JSON.stringify({ cols: COLS_INIT, rows: ROWS_INIT, locale: navigator.language })
         }, true),
         import("./ase-task-board-web-client-restty").catch((err: unknown) => err instanceof Error ? err : new Error(String(err)))
     ])
