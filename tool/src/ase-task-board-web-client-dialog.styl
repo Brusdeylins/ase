@@ -627,8 +627,10 @@
             text-overflow: ellipsis
             color: var(--c-text)
             font-family: "DejaVu Sans Mono", Menlo, monospace
-        .ops
-            margin-left: auto
+        .info
+            flex: 1
+            overflow: hidden
+            text-overflow: ellipsis
 
     /*  the notice of the task plan editor, with its action buttons  */
     .dnote
@@ -802,6 +804,24 @@
         min-height: 36px
     #confirm .keys, #transfer .keys, #assign .keys, #prompt .keys, #newchat .keys
         display: none
+
+/*  on touch devices: larger buttons of the files and of the preview of a file  */
+@media (pointer: coarse)
+    #files .dbtn, .dfile .dbtn
+        min-width: 44px
+        height: 44px
+
+/*  on phones: the files with their name, size, and buttons only, and the preview of a file in place of
+    all other parts of the task dialog, below its bar without its details and the buttons which its row has  */
+@media (pointer: coarse) and (max-width: 599px)
+    #files .more
+        display: none
+@media (pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 499px) and (min-width: 600px) and (max-width: 999px)
+    #dlg:has(.dfile)
+        .dhd, .drefs, .dtabs, .dfeet, .dfile .info, .dfile .edit
+            display: none
+        .dfile .name
+            flex: 1
 
 /*  the task id references to the predecessors and successors, filled
     like the task id boxes: accent for active, dim for done, else default  */

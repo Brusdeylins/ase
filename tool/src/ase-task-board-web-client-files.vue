@@ -13,24 +13,36 @@
         <button class="dbtn" title="back to the files (ESC)" @mousedown.prevent @click="leavePreview()">◁ files</button>
         <span class="name">{{ fileSel }}</span>
         <span class="pos">{{ at + 1 }} / {{ files.length }}</span>
+        <span class="info">{{ sizeText(files[at]?.size ?? 0) }}{{ (files[at]?.desc ?? "") !== "" ? ` · ${files[at].desc}` : "" }}</span>
         <span class="ops">
             <button class="dbtn" title="previous file (↑)" :disabled="at <= 0" @mousedown.prevent @click="stepFile(-1)">△</button>
             <button class="dbtn" title="next file (↓)" :disabled="at >= files.length - 1" @mousedown.prevent @click="stepFile(1)">▽</button>
+        </span>
+        <span class="ops edit">
+            <button class="dbtn" title="download" @mousedown.prevent @click="downloadFile(id, fileSel)">
+                <svg viewBox="0 0 16 16"><path d="M8 2.5v8M4.5 7L8 10.5L11.5 7M3 13.5h10" /></svg>
+            </button>
+            <button class="dbtn" title="replace" @mousedown.prevent @click="pickFiles(fileSel)">
+                <svg viewBox="0 0 16 16"><path d="M13.5 7.5A5.5 5.5 0 0 0 3.8 4.4L2.5 6M2.5 2.5V6H6M2.5 8.5A5.5 5.5 0 0 0 12.2 11.6L13.5 10M13.5 13.5V10H10" /></svg>
+            </button>
+            <button class="dbtn" title="delete" @mousedown.prevent @click="confirmDeleteFile(id, fileSel)">
+                <svg viewBox="0 0 16 16"><path d="M2.5 4.5h11M6 4.5V2.5h4v2M4 4.5l.6 9h6.8l.6-9M6.8 7v4M9.2 7v4" /></svg>
+            </button>
         </span>
     </div>
     <div v-else id="files" :class="{ over: dragging > 0 }"
         @dragenter.prevent="dragging++" @dragleave="dragging = Math.max(0, dragging - 1)" @dragover.prevent @drop.prevent="drop">
         <table>
             <thead>
-                <tr><th>name</th><th class="size">size</th><th>type</th><th>modified</th><th>description</th><th></th></tr>
+                <tr><th>name</th><th class="size">size</th><th class="more">type</th><th class="more">modified</th><th class="more">description</th><th></th></tr>
             </thead>
             <tbody>
                 <tr v-for="f in files" :key="f.name" :class="{ sel: f.name === fileSel }" @click="previewFile(f.name)">
                     <td class="name">{{ f.name }}</td>
                     <td class="size">{{ sizeText(f.size) }}</td>
-                    <td class="mute">{{ f.type }}</td>
-                    <td class="mute">{{ f.modified }}</td>
-                    <td>{{ f.desc }}</td>
+                    <td class="mute more">{{ f.type }}</td>
+                    <td class="mute more">{{ f.modified }}</td>
+                    <td class="more">{{ f.desc }}</td>
                     <td class="ops" @click.stop>
                         <button class="dbtn" title="download" @mousedown.prevent @click="downloadFile(id, f.name)">
                             <svg viewBox="0 0 16 16"><path d="M8 2.5v8M4.5 7L8 10.5L11.5 7M3 13.5h10" /></svg>

@@ -489,8 +489,9 @@ after a confirmation.
 
 A click on a file (or `↑`/`↓` to select it and `⏎`) shows its preview in
 place of the files: an image, which is zoomed and moved like the one of
-an attachment, rendered Markdown, or its text. `↑`/`↓` and the buttons
-step to the previous and next file, and `⏎` or `ESC` leads back.
+an attachment, rendered Markdown, or its text. `↑`/`↓`, the buttons, and
+a swipe over an image step to the previous and next file, and `⏎` or
+`ESC` leads back.
 
 In the terminal board, `u` asks for the path of a local file (relative
 to the current directory, with a leading `~` for the home directory),

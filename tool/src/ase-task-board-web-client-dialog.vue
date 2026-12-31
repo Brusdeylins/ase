@@ -151,7 +151,7 @@ import Chat from "./ase-task-board-web-client-chat.vue"
 import Files from "./ase-task-board-web-client-files.vue"
 import {
     task, editing, notice, tab, tabDocs, taskDiff, tabScroll, tabScrolls, planEl, tabsEl, actionError, actionNote, actionFoot, notifyClear, watched,
-    surface, setSplit, SHARE_MIN, SHARE_MAX, openTask, selectTab, filesTabbed, fileDoc, previewing, updateTabScroll, themed
+    surface, setSplit, SHARE_MIN, SHARE_MAX, openTask, selectTab, filesTabbed, fileDoc, previewing, stepFile, updateTabScroll, themed
 } from "./ase-task-board-web-client-model"
 import {
     editorEl, startEdit, saveEdit, stopEdit, leaveEdit, discardEdit, restoreDraft, dropDraft, revealEdit
@@ -467,7 +467,13 @@ const bindImageZoom = async () => {
                 view.scrollTop  = drag.top  - (y - drag.y)
             }
         })
+
+        /*  a swipe over the image of a previewed file (not zoomed) steps to the next resp. previous file  */
         const end = (ev: PointerEvent) => {
+            const { x, y } = at(ev)
+            if (ev.type === "pointerup" && ev.pointerType === "touch" && previewing.value && drag !== null && scale === 1
+                && Math.abs(x - drag.x) > Math.max(50, 2 * Math.abs(y - drag.y)))
+                stepFile(x < drag.x ? 1 : -1)
             pointers.delete(ev.pointerId)
             drag  = null
             pinch = 0
