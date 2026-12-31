@@ -40,6 +40,11 @@ let queue: File[] = []
 /*  upload a file to a task (adding it, resp. replacing an existing one), showing the files tab
     of the task afterwards  */
 const upload = async (id: string, name: string, file: File, replace: boolean): Promise<boolean> => {
+    if (file.size > FILE_MAX) {
+        notify(`⚠ uploading file "${name}" to task "${id}" refused: ` +
+            `its ${sizeText(file.size)} exceed the maximum of ${sizeText(FILE_MAX)}`, true)
+        return false
+    }
     const query = file.type !== "" ? `?${new URLSearchParams({ type: file.type }).toString()}` : ""
     const res   = await api<{ ok: boolean }>(`/task-board/api/task/${encodeURIComponent(id)}/file/${encodeURIComponent(name)}${query}`, {
         method:  replace ? "PUT" : "POST",

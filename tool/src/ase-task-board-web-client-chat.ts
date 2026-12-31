@@ -8,9 +8,11 @@ import { ref, watch, nextTick } from "vue"
 import type { GhosttyTheme, ResttyFontInput, ResttyFontUrlInput, Restty, PtyTransport } from "restty"
 
 import {
-    api, openTask, task, view, surface, toggle, setSplit, notify, notifyStop, actionError, actionNote, popupOpen, newChat, chatNames,
+    api, openTask, task, view, surface, toggle, setSplit, notify, notifyClear, notifyStop, actionError, actionNote, popupOpen, newChat, chatNames,
     SHARE_MIN, SHARE_MAX, SPLIT_DEFAULT
 } from "./ase-task-board-web-client-model"
+import { shrinkImage }                          from "./ase-task-board-web-client-image"
+import { sizeText }                             from "./ase-task-board-web-client-files"
 import { chatButtons, chatButtonSend }          from "./ase-chat-buttons"
 import type { ChatButton, ChatVoiceKey }        from "./ase-chat-buttons"
 import {
@@ -55,6 +57,9 @@ watch(() => task.value?.id, (shown, prev) => {
         chatTask.value = null
     }
 })
+
+/*  the maximum size of an image pasted into a chat (see "ase-task-board-web-server")  */
+const IMAGE_MAX = 16 * 1024 * 1024
 
 /*  the smallest window width for the chat beside the task plan (two columns of 512 pixels, as on an iPad in landscape)  */
 const BESIDE_MIN = 1024
@@ -700,8 +705,7 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
     }
 
     /*  convert an image of another format (like WebP) into a PNG image, as the thumbnails of the agent
-        tool support a few formats only, unless the browser cannot, or the result exceeds the limit
-        of the service (16 MiB)  */
+        tool support a few formats only, unless the browser cannot  */
     const convert = async (image: File): Promise<Blob> => {
         if (/^image\/(?:png|jpeg|gif)$/.test(image.type))
             return image
@@ -714,16 +718,28 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
         canvas.getContext("2d")?.drawImage(bitmap, 0, 0)
         bitmap.close()
         const png = await new Promise<Blob | null>((resolve) => { canvas.toBlob(resolve, "image/png") })
-        return png !== null && png.size <= 16 * 1024 * 1024 ? png : image
+        return png ?? image
     }
     const insert = async (images: File[]) => {
+        notifyClear()
         for (const file of images) {
-            const image = await convert(file)
+            let image = await convert(file)
+
+            /*  shrink an image exceeding the limit of the service, unless the browser cannot  */
+            if (image.size > IMAGE_MAX) {
+                notify("shrinking image", true)
+                image = await shrinkImage(image, IMAGE_MAX) ?? image
+                notifyClear()
+            }
+            if (image.size > IMAGE_MAX) {
+                notify(`⚠ chat: pasting the image refused: its ${sizeText(image.size)} exceed the maximum of ${sizeText(IMAGE_MAX)}`, true)
+                continue
+            }
             const stored = await api<{ path?: string }>("/task-chat/image/new", {
                 method: "POST", headers: { "Content-Type": image.type }, body: image
             })
             if (stored.error !== undefined || stored.path === undefined)
-                notify(`chat: pasting the image failed: ${stored.error ?? "refused by the service"}`)
+                notify(`⚠ chat: pasting the image failed: ${stored.error ?? "refused by the service"}`, true)
             else if (!hidden())
                 current.transport.sendInput(`\x1b[200~${stored.path}\x1b[201~`)
         }
